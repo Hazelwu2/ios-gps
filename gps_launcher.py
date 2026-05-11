@@ -11,11 +11,12 @@ License : MIT License
 Copyright (c) 2026 Aroha Lin
 """
 
-import asyncio, inspect, json, logging, re, signal, sys, time
+import asyncio, inspect, json, logging, pathlib, re, signal, sys, time
 from aiohttp import web
 from aiohttp.web_middlewares import middleware
 
 META_PORT        = int(sys.argv[1]) if len(sys.argv) > 1 else 8090
+FAVORITES_FILE   = pathlib.Path(__file__).with_name('favorites.json')
 SCAN_SEC         = 6
 TUNNEL_TIMEOUT   = 40
 TUNNEL_RETRIES   = 3
@@ -361,6 +362,29 @@ async def route_device_status(request):
         return web.json_response({'ok': False, 'error': 'device not found'}, status=404)
     return web.json_response(ctx.to_dict())
 
+async def route_favorites_get(request):
+    try:
+        data = json.loads(FAVORITES_FILE.read_text(encoding='utf-8')) if FAVORITES_FILE.exists() else []
+        if not isinstance(data, list):
+            data = []
+    except Exception:
+        data = []
+    return web.json_response(data)
+
+async def route_favorites_set(request):
+    try:
+        data = await request.json()
+        if not isinstance(data, list):
+            return web.json_response({'ok': False, 'error': 'expected array'}, status=400)
+        FAVORITES_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding='utf-8')
+        return web.json_response({'ok': True})
+    except Exception as e:
+        return web.json_response({'ok': False, 'error': str(e)}, status=400)
+
+async def route_index(request):
+    html_path = pathlib.Path(__file__).with_name('gps_map.html')
+    return web.FileResponse(html_path)
+
 @middleware
 async def cors_middleware(request, handler):
     if request.method == 'OPTIONS':
@@ -382,7 +406,10 @@ async def main():
     app.router.add_post('/device/{idx}/set',    route_set)
     app.router.add_post('/device/{idx}/clear',  route_clear)
     app.router.add_get ('/device/{idx}/status', route_device_status)
-    for path in ['/device/{idx}/set', '/device/{idx}/clear']:
+    app.router.add_get ('/favorites',            route_favorites_get)
+    app.router.add_post('/favorites',            route_favorites_set)
+    app.router.add_get ('/',                     route_index)
+    for path in ['/device/{idx}/set', '/device/{idx}/clear', '/favorites']:
         app.router.add_route('OPTIONS', path, lambda r: web.Response())
 
     runner = web.AppRunner(app)
