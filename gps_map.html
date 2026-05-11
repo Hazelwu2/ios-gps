@@ -1,1174 +1,542 @@
 <!DOCTYPE html>
 <!--
-  gps_map.html
-  iPhone GPS Controller - Web Map Interface
-
-  Author  : Aroha Lin <https://github.com/ArohaLin>
-  Repo    : https://github.com/ArohaLin/iphone-gps-controller
-  License : MIT License
-  Copyright (c) 2026 Aroha Lin
-
-  Dependencies:
-    - Leaflet.js (BSD 2-Clause)
-    - OpenStreetMap (ODbL)
-    - Open-Meteo API (CC BY 4.0)
+  gps_map.html — Pikmin Fly · iPhone GPS Controller v2.1
+  Author  : Aroha Lin
+  License : MIT
 -->
 <html lang="zh-TW">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>iPhone GPS Controller</title>
+<title>Pikmin Fly · GPS Controller</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root {
-  --bg:#18181b;--surf:#202024;--surf2:#28282d;--surf3:#323238;
-  --border:#3a3a42;--text:#e4e3e0;--muted:#888884;--faint:#444;
-  --primary:#4f98a3;--primary-dk:#3a7a84;--primary-hi:rgba(79,152,163,.15);
-  --success:#6daa45;--warn:#e8af34;--err:#d16374;
-  --side:300px;--radius:8px;
+  --bg: #0f1114; --surf: #181a1f; --surf2: #1f2228; --surf3: #272a31;
+  --border: #2e3138; --border-hi: #3d414a;
+  --text: #e8e6e3; --muted: #8b8d93; --faint: #4a4c52;
+  --pikmin-red: #e85d4a; --pikmin-red-dim: #c44a3a;
+  --pikmin-yellow: #f0c040; --pikmin-yellow-dim: #c9a030;
+  --pikmin-blue: #4a9de8; --pikmin-blue-dim: #3a80c0;
+  --pikmin-purple: #9b7ed8; --pikmin-purple-dim: #7d64b0;
+  --accent: #5bb8a6; --accent-dim: #469484; --accent-hi: rgba(91,184,166,.12);
+  --success: #5bb8a6; --warn: #f0c040; --err: #e85d4a;
+  --radius: 10px; --radius-sm: 6px;
+  --side: 320px;
+  --font: 'Noto Sans TC', -apple-system, sans-serif;
+  --mono: 'JetBrains Mono', 'SF Mono', monospace;
+  --cat-base: #5bb8a6;
+  --cat-bigmush-early: #e85d4a;
+  --cat-bigmush-late: #9b7ed8;
+  --cat-event-mush: #4a9de8;
+  --cat-flower: #f0c040;
 }
-*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-html,body{height:100%;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:13px;background:var(--bg);color:var(--text);overflow:hidden}
-#app{display:flex;height:100vh}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0 }
+html, body { height: 100%; font-family: var(--font); font-size: 13px; background: var(--bg); color: var(--text); overflow: hidden }
+::selection { background: var(--accent); color: var(--bg) }
+input, button, select { font-family: inherit }
+#app { display: flex; height: 100vh }
+::-webkit-scrollbar { width: 4px }
+::-webkit-scrollbar-track { background: transparent }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px }
 
-/* Sidebar */
-#sidebar{width:var(--side);min-width:var(--side);height:100vh;background:var(--surf);border-right:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden;z-index:1}
-.sb-header{padding:14px 16px 12px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;flex-shrink:0}
-.sb-logo{width:32px;height:32px;background:var(--primary);border-radius:8px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
-.sb-logo svg{width:18px;height:18px;stroke:white;fill:none;stroke-width:2}
-.sb-title{font-size:14px;font-weight:600;letter-spacing:.3px}
-.sb-sub{font-size:11px;color:var(--muted);margin-top:1px}
+#sidebar {
+  width: var(--side); min-width: var(--side); height: 100vh;
+  background: var(--surf); border-right: 1px solid var(--border);
+  display: flex; flex-direction: column; overflow: hidden; z-index: 1;
+}
+.sb-hdr { padding: 16px 18px 14px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 12px; flex-shrink: 0 }
+.sb-icon { width: 36px; height: 36px; border-radius: 10px; background: linear-gradient(135deg, var(--pikmin-red), var(--pikmin-yellow)); display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0 }
+.sb-title { font-size: 15px; font-weight: 700; letter-spacing: .3px }
+.sb-sub { font-size: 11px; color: var(--muted); margin-top: 2px }
 
-/* Device picker */
-#device-section{border-bottom:1px solid var(--border);flex-shrink:0}
-.device-header{padding:9px 16px;display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:600;color:var(--muted);letter-spacing:.5px;text-transform:uppercase}
-.device-scan-btn{padding:3px 8px;background:var(--surf2);border:1px solid var(--border);border-radius:5px;color:var(--muted);cursor:pointer;font-size:10px}
-.device-scan-btn:hover{color:var(--text);background:var(--surf3)}
-#device-list{display:flex;flex-direction:column;gap:0}
-.device-card{padding:9px 16px;cursor:pointer;border-bottom:1px solid var(--border);transition:background .15s;display:flex;align-items:center;gap:10px}
-.device-card:last-child{border-bottom:none}
-.device-card:hover{background:var(--surf2)}
-.device-card.selected{background:var(--primary-hi);border-left:3px solid var(--primary)}
-.device-card.selected .dc-name{color:var(--primary)}
-.dc-dot{width:8px;height:8px;border-radius:50%;background:var(--faint);flex-shrink:0;transition:background .3s}
-.dc-dot.ok{background:var(--success)}
-.dc-dot.err{background:var(--err)}
-.dc-dot.connecting{background:var(--warn);animation:pulse 1s infinite}
-.dc-info{flex:1;min-width:0}
-.dc-name{font-size:12.5px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.dc-sub{font-size:10.5px;color:var(--muted);margin-top:1px}
-.dc-badge{font-size:10px;padding:2px 6px;border-radius:10px;background:var(--primary-hi);color:var(--primary);font-weight:600;flex-shrink:0}
-.no-devices{padding:16px;text-align:center;color:var(--faint);font-size:12px}
+#dev-section { border-bottom: 1px solid var(--border); flex-shrink: 0 }
+.dev-hdr { padding: 8px 18px; display: flex; align-items: center; justify-content: space-between; font-size: 10px; font-weight: 600; color: var(--muted); letter-spacing: .8px; text-transform: uppercase }
+.dev-scan { padding: 3px 8px; background: var(--surf2); border: 1px solid var(--border); border-radius: 5px; color: var(--muted); cursor: pointer; font-size: 10px }
+.dev-scan:hover { color: var(--text); background: var(--surf3) }
+#dev-list { display: flex; flex-direction: column }
+.dev-card { padding: 9px 18px; cursor: pointer; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 10px; transition: background .15s }
+.dev-card:last-child { border-bottom: none }
+.dev-card:hover { background: var(--surf2) }
+.dev-card.sel { background: var(--accent-hi); border-left: 3px solid var(--accent) }
+.dev-card.sel .dc-name { color: var(--accent) }
+.dc-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); flex-shrink: 0; transition: background .3s }
+.dc-dot.ok { background: var(--success) } .dc-dot.err { background: var(--err) } .dc-dot.wait { background: var(--warn); animation: pulse 1s infinite }
+.dc-info { flex: 1; min-width: 0 }
+.dc-name { font-size: 12px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.dc-sub { font-size: 10px; color: var(--muted); margin-top: 1px }
+.dc-badge { font-size: 9px; padding: 2px 7px; border-radius: 10px; background: var(--accent-hi); color: var(--accent); font-weight: 600; flex-shrink: 0 }
+.no-dev { padding: 16px; text-align: center; color: var(--faint); font-size: 12px }
 
-/* Mode tabs */
-.mode-tabs{display:flex;border-bottom:1px solid var(--border);flex-shrink:0}
-.mode-tab{flex:1;padding:10px 0;text-align:center;font-size:12.5px;font-weight:500;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;transition:all .2s}
-.mode-tab.active{color:var(--primary);border-bottom-color:var(--primary)}
-.mode-tab:hover:not(.active){color:var(--text)}
+#search-sec { border-bottom: 1px solid var(--border); flex-shrink: 0 }
+#search-sec .inner { padding: 10px 18px 0 }
+.field-row { display: flex; gap: 6px }
+input[type=number], input[type=text] { background: var(--surf2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 8px 10px; color: var(--text); font-size: 13px; width: 100%; outline: none; transition: border-color .2s; -moz-appearance: textfield }
+input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { -webkit-appearance: none }
+input:focus { border-color: var(--accent) }
+input::placeholder { color: var(--faint) }
+.go-btn { padding: 8px 14px; background: var(--accent); border: none; border-radius: var(--radius-sm); color: var(--bg); font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: background .15s }
+.go-btn:hover { background: var(--accent-dim) }
+#search-results { max-height: 220px; overflow-y: auto; margin-top: 4px }
+.sr-item { padding: 8px 18px; cursor: pointer; border-bottom: 1px solid var(--border); transition: background .15s }
+.sr-item:last-child { border-bottom: none }
+.sr-item:hover { background: var(--surf2) }
+.sr-name { font-size: 12px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.sr-addr { font-size: 10px; color: var(--muted) }
+.sr-time { color: var(--accent); font-size: 10px; font-family: var(--mono) }
+.sr-cd { background: rgba(240,192,64,.2); color: var(--warn); font-size: 9px; padding: 1px 5px; border-radius: 8px; font-weight: 700 }
+.sr-empty, .sr-loading { padding: 14px 18px; font-size: 12px; color: var(--faint); text-align: center }
 
-/* Panels */
-.panel{flex:1;overflow-y:auto;overflow-x:hidden;padding:14px 16px;display:flex;flex-direction:column;gap:14px}
-.panel::-webkit-scrollbar{width:5px}
-.panel::-webkit-scrollbar-track{background:transparent}
-.panel::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
-.hidden{display:none!important}
+.tabs { display: flex; border-bottom: 1px solid var(--border); flex-shrink: 0 }
+.tab { flex: 1; padding: 10px 0; text-align: center; font-size: 12px; font-weight: 500; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; transition: all .2s; user-select: none }
+.tab.on { color: var(--accent); border-bottom-color: var(--accent) }
+.tab:hover:not(.on) { color: var(--text) }
 
-/* Coord display */
-.coord-display{background:var(--surf2);border-radius:var(--radius);padding:12px;border:1px solid var(--border)}
-.coord-row{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
-.coord-label{font-size:11px;color:var(--muted);letter-spacing:.5px;text-transform:uppercase}
-.coord-val{font-family:'SF Mono',Menlo,monospace;font-size:13px;color:var(--primary);font-weight:500}
+.panel { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 14px 18px; display: flex; flex-direction: column; gap: 14px }
+.hide { display: none !important }
+.sec-hdr { font-size: 10px; font-weight: 600; color: var(--muted); letter-spacing: .7px; text-transform: uppercase }
+.coord-box { background: var(--surf2); border-radius: var(--radius); padding: 12px; border: 1px solid var(--border) }
+.coord-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px }
+.coord-row:last-child { margin-bottom: 0 }
+.coord-lbl { font-size: 10px; color: var(--muted); letter-spacing: .5px; text-transform: uppercase }
+.coord-val { font-family: var(--mono); font-size: 13px; color: var(--accent); font-weight: 500 }
+.stat-card { background: var(--surf2); border-radius: var(--radius); padding: 10px 12px; border: 1px solid var(--border); font-size: 11px; display: flex; flex-direction: column; gap: 5px }
+.stat-row { display: flex; justify-content: space-between; align-items: center }
+.stat-k { color: var(--muted) } .stat-v { font-family: var(--mono); color: var(--text) }
+.stat-v.ok { color: var(--success) } .stat-v.warn { color: var(--warn) } .stat-v.err { color: var(--err) }
 
-/* Status card */
-.status-card{background:var(--surf2);border-radius:var(--radius);padding:10px 12px;border:1px solid var(--border);font-size:11px;display:flex;flex-direction:column;gap:5px}
-.status-row{display:flex;justify-content:space-between;align-items:center}
-.status-key{color:var(--muted)}
-.status-val{font-family:'SF Mono',Menlo,monospace;color:var(--text)}
-.status-val.ok{color:var(--success)}
-.status-val.warn{color:var(--warn)}
-.status-val.err{color:var(--err)}
+.dpad { display: flex; flex-direction: column; gap: 3px; align-items: center }
+.dpad-row { display: flex; gap: 3px; justify-content: center }
+.dpad-btn { width: 42px; height: 34px; background: var(--surf2); border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text); font-size: 15px; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all .12s; user-select: none }
+.dpad-btn:hover { background: var(--surf3); border-color: var(--accent) }
+.dpad-btn:active { background: var(--accent); border-color: var(--accent); color: var(--bg); transform: scale(.92) }
+.dpad-mid { background: var(--bg); cursor: default } .dpad-mid:hover { background: var(--bg); border-color: var(--border) }
+.dpad-diag { opacity: .65 }
+.dist-row { display: flex; align-items: center; gap: 6px }
+.dist-row input { width: 65px; text-align: center }
+.dist-unit { color: var(--muted); font-size: 11px }
 
-/* Inputs */
-.field-label{font-size:11px;color:var(--muted);margin-bottom:5px;font-weight:500}
-.field-row{display:flex;gap:6px}
-input[type=number],input[type=text]{background:var(--surf2);border:1px solid var(--border);border-radius:6px;padding:7px 10px;color:var(--text);font-size:13px;width:100%;outline:none;transition:border-color .2s;-moz-appearance:textfield}
-input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{-webkit-appearance:none}
-input:focus{border-color:var(--primary)}
-.go-btn{padding:7px 14px;background:var(--primary);border:none;border-radius:6px;color:white;font-size:13px;font-weight:500;cursor:pointer;white-space:nowrap}
-.go-btn:hover{background:var(--primary-dk)}
+.btn { padding: 8px 14px; border-radius: var(--radius-sm); font-size: 12px; cursor: pointer; border: 1px solid var(--border); display: inline-flex; align-items: center; gap: 6px; transition: all .15s; font-weight: 500; white-space: nowrap }
+.btn-accent { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600 }
+.btn-accent:hover { background: var(--accent-dim) }
+.btn-danger { background: transparent; border-color: var(--err); color: var(--err) }
+.btn-danger:hover { background: rgba(232,93,74,.1) }
+.btn-ghost { background: var(--surf2); color: var(--text) }
+.btn-ghost:hover { background: var(--surf3) }
+.btn:disabled { opacity: .35; cursor: not-allowed }
+.btn-row { display: flex; gap: 8px; flex-wrap: wrap }
+.hint { background: var(--accent-hi); border: 1px solid rgba(91,184,166,.2); border-radius: var(--radius-sm); padding: 9px 12px; font-size: 11px; color: var(--accent); line-height: 1.5 }
 
-/* D-Pad */
-.dpad-wrap{display:flex;flex-direction:column;gap:4px;align-items:center}
-.dpad-row{display:flex;gap:4px;justify-content:center}
-.dpad-btn{width:46px;height:36px;background:var(--surf2);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:16px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .15s;user-select:none}
-.dpad-btn:hover{background:var(--surf3);border-color:var(--primary)}
-.dpad-btn:active{background:var(--primary);border-color:var(--primary);color:white;transform:scale(.93)}
-.dpad-center{background:var(--bg);cursor:default}
-.dpad-center:hover{background:var(--bg);border-color:var(--border)}
-.dpad-diag{opacity:.7}
-.dist-row{display:flex;align-items:center;gap:8px}
-.dist-row input{width:80px}
-.dist-unit{color:var(--muted);font-size:12px}
+.wp-list { display: flex; flex-direction: column; max-height: 200px; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg) }
+.wp-item { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-bottom: 1px solid var(--border); transition: background .15s }
+.wp-item:last-child { border-bottom: none } .wp-item:hover { background: var(--surf2) }
+.wp-num { width: 22px; height: 22px; background: var(--warn); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; color: #1a1a1a; flex-shrink: 0 }
+.wp-coords { flex: 1; font-family: var(--mono); font-size: 11px; color: var(--muted) }
+.wp-del { width: 20px; height: 20px; border: none; background: transparent; color: var(--faint); cursor: pointer; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 14px; transition: all .15s }
+.wp-del:hover { background: rgba(232,93,74,.15); color: var(--err) }
+.wp-empty { padding: 20px; text-align: center; color: var(--faint); font-size: 12px }
+.route-info { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
+.info-card { background: var(--surf2); border-radius: var(--radius-sm); padding: 10px; border: 1px solid var(--border) }
+.info-val { font-size: 17px; font-weight: 600; color: var(--text); margin-bottom: 2px }
+.info-lbl { font-size: 10px; color: var(--muted) }
+.progress-bar { height: 4px; background: var(--surf3); border-radius: 2px; overflow: hidden }
+.progress-fill { height: 100%; background: var(--accent); border-radius: 2px; transition: width .5s; width: 0 }
 
-/* Buttons */
-.btn{padding:8px 14px;border-radius:6px;font-size:13px;cursor:pointer;border:1px solid var(--border);display:inline-flex;align-items:center;gap:6px;transition:all .15s;font-weight:500;white-space:nowrap}
-.btn-primary{background:var(--primary);border-color:var(--primary);color:white}
-.btn-primary:hover{background:var(--primary-dk)}
-.btn-danger{background:transparent;border-color:var(--err);color:var(--err)}
-.btn-danger:hover{background:rgba(209,99,116,.1)}
-.btn-ghost{background:var(--surf2);color:var(--text)}
-.btn-ghost:hover{background:var(--surf3)}
-.btn:disabled{opacity:.4;cursor:not-allowed}
-.btn-row{display:flex;gap:8px;flex-wrap:wrap}
+.speed-select { background: var(--surf2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 8px 10px; color: var(--text); font-size: 13px; width: 100%; outline: none; cursor: pointer; transition: border-color .2s; appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='%238b8d93' viewBox='0 0 16 16'%3E%3Cpath d='M8 11L3 6h10z'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 10px center }
+.speed-select:focus { border-color: var(--accent) }
+.speed-select option { background: var(--surf); color: var(--text) }
 
-/* Waypoints */
-.wp-list{display:flex;flex-direction:column;gap:4px;max-height:200px;overflow-y:auto;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg)}
-.wp-list::-webkit-scrollbar{width:4px}
-.wp-list::-webkit-scrollbar-thumb{background:var(--border)}
-.wp-item{display:flex;align-items:center;gap:8px;padding:7px 10px;border-bottom:1px solid var(--border);transition:background .15s}
-.wp-item:last-child{border-bottom:none}
-.wp-item:hover{background:var(--surf2)}
-.wp-num{width:22px;height:22px;background:var(--warn);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#1a1a1a;flex-shrink:0}
-.wp-coords{flex:1;font-family:'SF Mono',Menlo,monospace;font-size:11px;color:var(--muted)}
-.wp-del{width:20px;height:20px;border:none;background:transparent;color:var(--faint);cursor:pointer;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:14px;transition:all .15s}
-.wp-del:hover{background:rgba(209,99,116,.15);color:var(--err)}
-.wp-empty{padding:20px;text-align:center;color:var(--faint);font-size:12px}
+.cat-chips { display: flex; gap: 4px; flex-wrap: wrap }
+.cat-chip { padding: 4px 8px; border-radius: 14px; font-size: 10px; font-weight: 500; cursor: pointer; border: 1px solid var(--border); background: var(--surf2); color: var(--muted); transition: all .15s; user-select: none; white-space: nowrap }
+.cat-chip:hover { border-color: var(--border-hi); color: var(--text) }
+.cat-chip.on { color: white; font-weight: 600 }
+.cat-chip[data-cat="all"].on { background: var(--accent); border-color: var(--accent); color: var(--bg) }
+.cat-chip[data-cat="base"].on { background: var(--cat-base); border-color: var(--cat-base); color: var(--bg) }
+.cat-chip[data-cat="bigmush-early"].on { background: var(--cat-bigmush-early); border-color: var(--cat-bigmush-early) }
+.cat-chip[data-cat="bigmush-late"].on { background: var(--cat-bigmush-late); border-color: var(--cat-bigmush-late) }
+.cat-chip[data-cat="event-mush"].on { background: var(--cat-event-mush); border-color: var(--cat-event-mush) }
+.cat-chip[data-cat="flower"].on { background: var(--cat-flower); border-color: var(--cat-flower); color: var(--bg) }
 
-/* Route info */
-.route-info{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.info-card{background:var(--surf2);border-radius:6px;padding:10px;border:1px solid var(--border)}
-.info-val{font-size:17px;font-weight:600;color:var(--text);margin-bottom:2px}
-.info-label{font-size:11px;color:var(--muted)}
+.fav-empty { padding: 28px 18px; text-align: center; color: var(--faint); font-size: 12px; line-height: 1.8 }
+.fav-search-wrap { position: relative; margin-bottom: 7px }
+.fav-search-wrap input { padding-right: 28px }
+.fav-search-clear { position: absolute; right: 7px; top: 50%; transform: translateY(-50%); background: none; border: none; color: var(--muted); cursor: pointer; font-size: 16px; line-height: 1; padding: 0; display: none }
+.fav-search-clear:hover { color: var(--text) }
+mark { background: rgba(240,192,64,.3); color: var(--text); border-radius: 2px; padding: 0 1px }
+.fav-item { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border); transition: background .15s }
+.fav-item:last-child { border-bottom: none } .fav-item:hover { background: var(--surf2) }
+.fav-cat-icon { width: 28px; height: 28px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0 }
+.fav-cat-icon.base { background: rgba(91,184,166,.15) }
+.fav-cat-icon.bigmush-early { background: rgba(232,93,74,.15) }
+.fav-cat-icon.bigmush-late { background: rgba(155,126,216,.15) }
+.fav-cat-icon.event-mush { background: rgba(74,157,232,.15) }
+.fav-cat-icon.flower { background: rgba(240,192,64,.15) }
+.fav-body { flex: 1; min-width: 0; cursor: pointer }
+.fav-name { font-size: 13px; font-weight: 500; word-break: break-word; line-height: 1.4 }
+.fav-coords { font-family: var(--mono); font-size: 10px; color: var(--muted); margin-top: 2px }
+.fav-meta { display: flex; align-items: center; gap: 6px; margin-top: 3px; flex-wrap: wrap }
+.fav-tag { font-size: 9px; padding: 1px 6px; border-radius: 8px; font-weight: 600 }
+.fav-tag.base { background: rgba(91,184,166,.15); color: var(--cat-base) }
+.fav-tag.bigmush-early { background: rgba(232,93,74,.15); color: var(--cat-bigmush-early) }
+.fav-tag.bigmush-late { background: rgba(155,126,216,.15); color: var(--cat-bigmush-late) }
+.fav-tag.event-mush { background: rgba(74,157,232,.15); color: var(--cat-event-mush) }
+.fav-tag.flower { background: rgba(240,192,64,.15); color: var(--cat-flower) }
+.fav-time { font-size: 10px; color: var(--accent); font-family: var(--mono) }
+.fav-btns { display: flex; gap: 3px; flex-shrink: 0; align-items: center }
+.fav-btn { width: 26px; height: 26px; border: 1px solid var(--border); background: var(--surf2); border-radius: var(--radius-sm); cursor: pointer; font-size: 12px; display: flex; align-items: center; justify-content: center; transition: all .15s }
+.fav-btn:hover { background: var(--surf3); border-color: var(--accent) }
+.fav-btn.fav-del:hover { background: rgba(232,93,74,.15); border-color: var(--err) }
+.quick-bar { display: flex; gap: 4px; flex-wrap: wrap }
+.quick-btn { padding: 5px 10px; border-radius: 14px; font-size: 11px; font-weight: 500; cursor: pointer; border: 1px solid rgba(91,184,166,.3); background: rgba(91,184,166,.08); color: var(--accent); transition: all .15s; white-space: nowrap; display: flex; align-items: center; gap: 4px }
+.quick-btn:hover { background: rgba(91,184,166,.18); border-color: var(--accent) }
+.quick-btn:active { transform: scale(.95) }
 
-/* Speed slider */
-.speed-wrap{display:flex;flex-direction:column;gap:6px}
-.speed-row{display:flex;align-items:center;gap:10px}
-.speed-slider{flex:1;-webkit-appearance:none;height:4px;border-radius:2px;background:var(--surf3);outline:none;cursor:pointer}
-.speed-slider::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:var(--primary);cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.4)}
-.speed-val{font-family:'SF Mono',Menlo,monospace;font-size:13px;color:var(--primary);min-width:64px;text-align:right}
+.modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.65); z-index: 2000; display: flex; align-items: center; justify-content: center; backdrop-filter: blur(4px); animation: fadeIn .2s }
+.modal { background: var(--surf); border: 1px solid var(--border); border-radius: 14px; padding: 24px; width: 340px; max-width: 90vw; animation: slideUp .25s }
+.modal h3 { font-size: 15px; font-weight: 700; margin-bottom: 16px }
+.modal label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 5px; font-weight: 500 }
+.modal input { margin-bottom: 12px }
+.modal-cats { display: flex; gap: 5px; margin-bottom: 16px; flex-wrap: wrap }
+.modal-cat { flex: 1; min-width: 55px; padding: 8px 4px; border-radius: var(--radius); border: 2px solid var(--border); background: var(--surf2); cursor: pointer; text-align: center; transition: all .15s }
+.modal-cat:hover { border-color: var(--border-hi) }
+.modal-cat.sel { border-color: var(--accent) }
+.modal-cat .mc-icon { font-size: 16px; margin-bottom: 2px }
+.modal-cat .mc-label { font-size: 9px; color: var(--muted); font-weight: 500; line-height: 1.2 }
+.modal-cat.sel .mc-label { color: var(--accent) }
+.modal-actions { display: flex; gap: 8px; justify-content: flex-end }
 
-/* Progress bar */
-.progress-wrap{display:flex;flex-direction:column;gap:5px}
-.progress-bar{height:4px;background:var(--surf3);border-radius:2px;overflow:hidden}
-.progress-fill{height:100%;background:var(--primary);border-radius:2px;transition:width .5s;width:0}
-.progress-text{font-size:11px;color:var(--muted)}
+/* Confirm Lightbox */
+.confirm-overlay { position: absolute; inset: 0; z-index: 1500; background: rgba(0,0,0,.5); backdrop-filter: blur(2px); display: flex; align-items: center; justify-content: center; animation: fadeIn .15s }
+.confirm-box { background: var(--surf); border: 1px solid var(--border); border-radius: 14px; padding: 20px 24px; min-width: 280px; max-width: 360px; animation: slideUp .2s; box-shadow: 0 12px 40px rgba(0,0,0,.6) }
+.cb-title { font-size: 14px; font-weight: 700; margin-bottom: 4px; display: flex; align-items: center; gap: 8px }
+.cb-coords { font-family: var(--mono); font-size: 14px; color: var(--accent); margin: 10px 0; font-weight: 500 }
+.cb-tz { font-size: 11px; color: var(--muted); margin-bottom: 14px }
+.cb-btns { display: flex; flex-direction: column; gap: 6px }
+.cb-btn { padding: 10px 14px; border-radius: var(--radius-sm); font-size: 13px; font-weight: 600; cursor: pointer; border: 1px solid var(--border); text-align: center; transition: all .15s; display: flex; align-items: center; justify-content: center; gap: 6px }
+.cb-btn-fly { background: var(--accent); border-color: var(--accent); color: var(--bg) }
+.cb-btn-fly:hover { background: var(--accent-dim) }
+.cb-row { display: flex; gap: 6px }
+.cb-row > * { flex: 1 }
+.cb-btn-fav { background: var(--surf2); color: var(--warn); border-color: rgba(240,192,64,.3) }
+.cb-btn-fav:hover { background: rgba(240,192,64,.08) }
+.cb-btn-wp { background: var(--surf2); color: var(--pikmin-yellow); border-color: rgba(240,192,64,.3) }
+.cb-btn-wp:hover { background: rgba(240,192,64,.08) }
+.cb-btn-close { background: transparent; color: var(--muted); border-color: var(--border); margin-top: 2px }
+.cb-btn-close:hover { color: var(--text); background: var(--surf2) }
+.cb-feedback { margin-top: 10px; padding: 8px 12px; border-radius: var(--radius-sm); font-size: 12px; font-weight: 500; display: flex; align-items: center; gap: 6px; animation: fadeIn .2s }
+.cb-feedback.ok { background: rgba(91,184,166,.1); border: 1px solid rgba(91,184,166,.3); color: var(--success) }
+.cb-feedback.err { background: rgba(232,93,74,.1); border: 1px solid rgba(232,93,74,.3); color: var(--err) }
 
-/* Tunnel panel */
-.tunnel-toggle{padding:9px 16px;display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--muted);font-size:12px;border-top:1px solid var(--border);flex-shrink:0;user-select:none}
-.tunnel-toggle:hover{color:var(--text);background:var(--surf2)}
-.tunnel-toggle .arrow{transition:transform .2s;font-size:10px}
-.tunnel-toggle.open .arrow{transform:rotate(90deg)}
-#tunnel-content{padding:12px 16px;border-top:1px solid var(--border);background:var(--bg);display:none;flex-shrink:0}
-.tunnel-cmd{background:var(--surf2);border-radius:6px;padding:8px 10px;font-family:'SF Mono',Menlo,monospace;font-size:11px;color:var(--primary);margin-bottom:10px;word-break:break-all;cursor:pointer}
-.tunnel-cmd:hover{background:var(--surf3)}
-.hint{background:rgba(79,152,163,.08);border:1px solid rgba(79,152,163,.2);border-radius:6px;padding:9px 12px;font-size:12px;color:var(--primary);display:flex;align-items:flex-start;gap:7px;line-height:1.5}
-.sec-hdr{font-size:11px;font-weight:600;color:var(--muted);letter-spacing:.6px;text-transform:uppercase}
+.tunnel-toggle { padding: 9px 18px; display: flex; align-items: center; gap: 8px; cursor: pointer; color: var(--muted); font-size: 11px; border-top: 1px solid var(--border); flex-shrink: 0; user-select: none }
+.tunnel-toggle:hover { color: var(--text); background: var(--surf2) }
+.tunnel-toggle .arrow { transition: transform .2s; font-size: 9px }
+.tunnel-toggle.open .arrow { transform: rotate(90deg) }
+#tunnel-content { padding: 12px 18px; border-top: 1px solid var(--border); background: var(--bg); display: none; flex-shrink: 0 }
+.tunnel-cmd { background: var(--surf2); border-radius: var(--radius-sm); padding: 8px 10px; font-family: var(--mono); font-size: 11px; color: var(--accent); margin-bottom: 10px; word-break: break-all; cursor: pointer }
+.tunnel-cmd:hover { background: var(--surf3) }
 
-/* Map */
-#map-wrap{flex:1;position:relative}
-#map{width:100%;height:100%}
-#mode-badge{position:absolute;top:14px;left:50%;transform:translateX(-50%);z-index:800;background:var(--surf);border:1px solid var(--border);border-radius:20px;padding:6px 16px;font-size:12px;font-weight:600;letter-spacing:.4px;color:var(--primary);pointer-events:none;box-shadow:0 2px 12px rgba(0,0,0,.4)}
-#coord-hud{position:absolute;bottom:28px;left:50%;transform:translateX(-50%);z-index:800;background:rgba(20,20,24,.85);backdrop-filter:blur(8px);border:1px solid var(--border);border-radius:20px;padding:7px 16px;font-family:'SF Mono',Menlo,monospace;font-size:12px;color:var(--text);pointer-events:none;white-space:nowrap;box-shadow:0 2px 12px rgba(0,0,0,.4)}
-#device-hud{position:absolute;top:14px;right:14px;z-index:800;background:rgba(20,20,24,.85);backdrop-filter:blur(8px);border:1px solid var(--border);border-radius:10px;padding:6px 12px;font-size:11px;color:var(--muted);pointer-events:none;white-space:nowrap}
-#device-hud .dh-name{color:var(--text);font-weight:600}
-#map-hint{position:absolute;top:54px;left:50%;transform:translateX(-50%);z-index:800;background:rgba(232,175,52,.15);border:1px solid rgba(232,175,52,.3);border-radius:20px;padding:5px 14px;font-size:11.5px;color:var(--warn);pointer-events:none;white-space:nowrap;transition:opacity .3s}
-#map-hint.hidden{opacity:0}
-#toast{position:absolute;bottom:70px;left:50%;transform:translateX(-50%);z-index:900;background:var(--surf);border:1px solid var(--border);border-radius:8px;padding:10px 18px;font-size:12.5px;color:var(--text);pointer-events:none;opacity:0;transition:opacity .3s;white-space:nowrap;box-shadow:0 4px 20px rgba(0,0,0,.5)}
-#toast.show{opacity:1}
-#toast.ok{border-color:var(--success);color:var(--success)}
-#toast.err{border-color:var(--err);color:var(--err)}
+#map-wrap { flex: 1; position: relative }
+#map { width: 100%; height: 100% }
+#mode-badge { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); z-index: 800; background: var(--surf); border: 1px solid var(--border); border-radius: 20px; padding: 6px 16px; font-size: 12px; font-weight: 600; letter-spacing: .4px; color: var(--accent); pointer-events: none; box-shadow: 0 2px 12px rgba(0,0,0,.5) }
+#coord-hud { position: absolute; bottom: 28px; left: 50%; transform: translateX(-50%); z-index: 800; background: rgba(15,17,20,.85); backdrop-filter: blur(8px); border: 1px solid var(--border); border-radius: 20px; padding: 7px 16px; font-family: var(--mono); font-size: 12px; color: var(--text); pointer-events: none; white-space: nowrap }
+#dev-hud { position: absolute; top: 14px; right: 14px; z-index: 800; background: rgba(15,17,20,.85); backdrop-filter: blur(8px); border: 1px solid var(--border); border-radius: 10px; padding: 6px 12px; font-size: 11px; color: var(--muted); pointer-events: none; white-space: nowrap }
+#dev-hud .dh-name { color: var(--text); font-weight: 600 }
+#map-hint { position: absolute; top: 54px; left: 50%; transform: translateX(-50%); z-index: 800; background: rgba(240,192,64,.12); border: 1px solid rgba(240,192,64,.25); border-radius: 20px; padding: 5px 14px; font-size: 11px; color: var(--warn); pointer-events: none; white-space: nowrap; transition: opacity .3s }
+#map-hint.hide { opacity: 0 }
+#toast { position: absolute; bottom: 70px; left: 50%; transform: translateX(-50%); z-index: 900; background: var(--surf); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 18px; font-size: 12px; color: var(--text); pointer-events: none; opacity: 0; transition: opacity .3s; white-space: nowrap; box-shadow: 0 4px 20px rgba(0,0,0,.5) }
+#toast.show { opacity: 1 } #toast.ok { border-color: var(--success); color: var(--success) } #toast.err { border-color: var(--err); color: var(--err) }
 
-/* Leaflet overrides */
-.leaflet-control-zoom{border:none!important;box-shadow:none!important}
-.leaflet-control-zoom a{background:var(--surf)!important;color:var(--text)!important;border:1px solid var(--border)!important;width:32px!important;height:32px!important;line-height:32px!important;font-size:18px!important}
-.leaflet-control-zoom a:hover{background:var(--surf2)!important}
-.leaflet-control-attribution{background:rgba(20,20,24,.7)!important;color:var(--faint)!important;font-size:10px!important}
-.leaflet-tile-pane{filter:brightness(.9) saturate(.9)}
-.phone-pulse{width:40px;height:40px;background:rgba(79,152,163,.15);border-radius:50%;border:2px solid rgba(79,152,163,.4);animation:ripple 2s infinite}
-@keyframes ripple{0%{transform:scale(.6);opacity:1}100%{transform:scale(1.4);opacity:0}}
-@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
-
-/* 搜尋結果 */
-#search-results{max-height:220px;overflow-y:auto;margin-top:4px}
-#search-results::-webkit-scrollbar{width:4px}
-#search-results::-webkit-scrollbar-thumb{background:var(--border)}
-.sr-item{padding:8px 16px;cursor:pointer;border-bottom:1px solid var(--border);transition:background .15s}
-.sr-item:last-child{border-bottom:none}
-.sr-item:hover{background:var(--surf2)}
-.sr-name{font-size:12.5px;font-weight:500;color:var(--text);margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sr-addr{font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sr-empty{padding:12px 16px;font-size:12px;color:var(--faint);text-align:center}
-.sr-loading{padding:12px 16px;font-size:12px;color:var(--muted);text-align:center}
-#search-btn{padding:7px 12px;flex-shrink:0}
-
-.sr-country{color:var(--text);font-size:11px;font-weight:500}
-.sr-time{color:var(--primary);font-size:11px;margin-left:8px;font-family:'SF Mono',Menlo,monospace}
-.sr-cd{background:rgba(232,175,52,.2);color:var(--warn);font-size:9px;padding:1px 5px;border-radius:8px;margin-left:4px;font-weight:700}
-
-/* 我的最愛 */
-.fav-empty{padding:24px 16px;text-align:center;color:var(--faint);font-size:12px;line-height:1.8}
-.fav-item{display:flex;align-items:flex-start;gap:8px;padding:10px 12px;border-bottom:1px solid var(--border);transition:background .15s}
-.fav-item:last-child{border-bottom:none}
-.fav-item:hover{background:var(--surf2)}
-.fav-star{font-size:16px;flex-shrink:0;margin-top:1px}
-.fav-body{flex:1;min-width:0;cursor:pointer}
-.fav-name{font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.fav-coords{font-family:'SF Mono',Menlo,monospace;font-size:10.5px;color:var(--muted);margin-top:1px}
-.fav-meta{display:flex;align-items:center;gap:6px;margin-top:3px;flex-wrap:wrap}
-.fav-country{font-size:11px;color:var(--text);font-weight:500}
-.fav-time{font-size:11px;color:var(--primary);font-family:'SF Mono',Menlo,monospace}
-.fav-btns{display:flex;flex-direction:column;gap:3px;flex-shrink:0}
-.fav-btn{width:24px;height:24px;border:1px solid var(--border);background:var(--surf2);border-radius:5px;cursor:pointer;font-size:13px;display:flex;align-items:center;justify-content:center;transition:all .15s}
-.fav-btn:hover{background:var(--surf3);border-color:var(--primary)}
-.fav-del:hover{background:rgba(209,99,116,.15);border-color:var(--err)}
+.leaflet-control-zoom { border: none !important; box-shadow: none !important }
+.leaflet-control-zoom a { background: var(--surf) !important; color: var(--text) !important; border: 1px solid var(--border) !important; width: 32px !important; height: 32px !important; line-height: 32px !important; font-size: 18px !important }
+.leaflet-control-zoom a:hover { background: var(--surf2) !important }
+.leaflet-control-attribution { background: rgba(15,17,20,.7) !important; color: var(--faint) !important; font-size: 10px !important }
+.leaflet-tile-pane { filter: brightness(.85) saturate(.85) }
+.leaflet-popup-content-wrapper { background: var(--surf) !important; color: var(--text) !important; border-radius: var(--radius) !important; box-shadow: 0 4px 20px rgba(0,0,0,.5) !important }
+.leaflet-popup-tip { background: var(--surf) !important }
+.leaflet-popup-content { margin: 10px 14px !important; font-family: var(--font) !important; font-size: 12px !important }
+.leaflet-popup-content a { color: var(--accent) !important }
+@keyframes ripple { 0% { transform: scale(.6); opacity: 1 } 100% { transform: scale(1.5); opacity: 0 } }
+@keyframes pulse { 0%,100% { opacity: 1 } 50% { opacity: .35 } }
+@keyframes fadeIn { from { opacity: 0 } to { opacity: 1 } }
+@keyframes slideUp { from { opacity: 0; transform: translateY(12px) } to { opacity: 1; transform: translateY(0) } }
 </style>
 </head>
 <body>
 <div id="app">
-
-<!-- SIDEBAR -->
 <aside id="sidebar">
+  <div id="dev-section"><div class="dev-hdr"><span>裝置 <span id="launcher-sub" style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--faint)"></span></span><button class="dev-scan" onclick="refreshDevices()">↻ 掃描</button></div><div id="dev-list"><div class="no-dev">掃描中...</div></div></div>
+  <div id="search-sec"><div class="inner"><div class="field-row"><input type="text" id="search-input" placeholder="搜尋地點 / 貼上座標..." autocomplete="off" onkeydown="if(event.key==='Enter') doSearch()" oninput="if(!this.value.trim()) clearSearchResults()"><button class="go-btn" onclick="doSearch()">搜</button></div></div><div id="search-results"></div></div>
+  <div id="quick-section" class="hide" style="padding:8px 18px;border-bottom:1px solid var(--border);flex-shrink:0"><div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:5px"><div class="sec-hdr">⚡ 快速飛行</div></div><div class="quick-bar" id="quick-bar"></div></div>
+  <div class="tabs"><div class="tab on" id="tab-normal" onclick="setMode('normal')">📍 一般</div><div class="tab" id="tab-cruise" onclick="setMode('cruise')">🗺 巡航</div><div class="tab" id="tab-fav" onclick="setMode('fav')">⭐ 最愛</div></div>
 
-  <!-- Header -->
-  <div class="sb-header">
-    <div class="sb-logo">
-      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2"/></svg>
-    </div>
-    <div>
-      <div class="sb-title">iPhone GPS Controller</div>
-      <div class="sb-sub" id="launcher-sub">連線 Launcher 中...</div>
-    </div>
+  <!-- FAV TOP BAR - sticky above panel-fav -->
+  <div id="fav-top-bar" class="hide" style="flex-shrink:0;border-bottom:1px solid var(--border);background:var(--surf);padding:8px 18px 10px">
+    <button class="btn btn-accent" style="width:100%;margin-bottom:8px" onclick="openAddFavModal(state.lat,state.lon)">⭐ 加入目前位置</button>
+    <div class="fav-search-wrap"><input type="text" id="fav-search" placeholder="🔍 搜尋地標名稱..." autocomplete="off" oninput="searchFavs(this.value)"><button class="fav-search-clear" id="fav-search-clear" onclick="clearFavSearch()">×</button></div>
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:5px"><div class="sec-hdr">我的最愛 <span id="fav-count" style="color:var(--accent);font-weight:600">0</span></div><button class="dev-scan" onclick="clearAllFavs()">清除全部</button></div>
+    <div class="cat-chips"><div class="cat-chip on" data-cat="all" onclick="filterFavs('all')">全部</div><div class="cat-chip" data-cat="base" onclick="filterFavs('base')">🏠 基地</div><div class="cat-chip" data-cat="bigmush-early" onclick="filterFavs('bigmush-early')">🍄⏪ 提前巨菇</div><div class="cat-chip" data-cat="bigmush-late" onclick="filterFavs('bigmush-late')">🍄⏩ 延長巨菇</div><div class="cat-chip" data-cat="event-mush" onclick="filterFavs('event-mush')">🍄🎫 活動菇</div><div class="cat-chip" data-cat="flower" onclick="filterFavs('flower')">🌸 花點</div></div>
   </div>
 
-  <!-- Device picker -->
-  <div id="device-section">
-    <div class="device-header">
-      <span>裝置</span>
-      <button class="device-scan-btn" onclick="refreshDevices()">↻ 重新掃描</button>
-    </div>
-    <div id="device-list"><div class="no-devices">掃描中...</div></div>
-  </div>
-
-
-  <!-- 地點搜尋 -->
-  <div id="search-section" style="border-bottom:1px solid var(--border);flex-shrink:0">
-    <div style="padding:10px 16px 0">
-      <div class="field-row">
-        <input type="text" id="search-input" placeholder="搜尋地點、地址..." autocomplete="off"
-          onkeydown="if(event.key==='Enter') searchPlace()"
-          oninput="if(!this.value.trim()) clearSearchResults()">
-        <button class="go-btn" onclick="searchPlace()" id="search-btn">搜</button>
-      </div>
-    </div>
-    <div id="search-results"></div>
-  </div>
-
-  <!-- Mode tabs -->
-  <div class="mode-tabs">
-    <div class="mode-tab active" id="tab-normal" onclick="setMode('normal')">一般</div>
-    <div class="mode-tab" id="tab-cruise" onclick="setMode('cruise')">巡航</div>
-    <div class="mode-tab" id="tab-fav" onclick="setMode('fav')">⭐ 最愛</div>
-  </div>
-
-  <!-- ── NORMAL PANEL ── -->
+  <!-- NORMAL -->
   <div class="panel" id="panel-normal">
-
-    <div>
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
-        <div class="sec-hdr">目前座標</div>
-        <div style="display:flex;gap:5px">
-          <button class="btn btn-ghost" style="padding:3px 8px;font-size:11px" onclick="addCurrentToFav()" title="加入我的最愛">⭐</button>
-          <button class="btn btn-ghost" style="padding:3px 8px;font-size:11px" onclick="copyCoords()">⎘ 複製</button>
-        </div>
-      </div>
-      <div class="coord-display">
-        <div class="coord-row"><span class="coord-label">Lat</span><span class="coord-val" id="disp-lat">—</span></div>
-        <div class="coord-row"><span class="coord-label">Lon</span><span class="coord-val" id="disp-lon">—</span></div>
-        <div class="coord-row"><span class="coord-label">當地時間</span><span class="coord-val" id="disp-time" style="font-size:12px">—</span></div>
-        <div class="coord-row" style="margin-bottom:0"><span class="coord-label">跨日</span><span id="disp-crossday" class="coord-val">—</span></div>
-      </div>
-    </div>
-
-    <!-- 裝置狀態 -->
-    <div>
-      <div class="sec-hdr" style="margin-bottom:8px">裝置狀態</div>
-      <div class="status-card">
-        <div class="status-row"><span class="status-key">GPS 連線</span><span class="status-val" id="sv-connected">—</span></div>
-        <div class="status-row"><span class="status-key">模擬中</span><span class="status-val" id="sv-simulating">—</span></div>
-        <div class="status-row"><span class="status-key">送出次數</span><span class="status-val" id="sv-count">—</span></div>
-        <div class="status-row"><span class="status-key">運行時間</span><span class="status-val" id="sv-uptime">—</span></div>
-      </div>
-    </div>
-
-    <!-- 手動座標 -->
-    <div>
-      <div class="sec-hdr" style="margin-bottom:8px">手動輸入座標</div>
-      <div class="field-row" style="margin-bottom:6px">
-        <input type="number" id="in-lat" placeholder="Lat" step="0.0001" value="25.0330">
-        <input type="number" id="in-lon" placeholder="Lon" step="0.0001" value="121.5654">
-      </div>
-      <button class="go-btn" style="width:100%" onclick="gotoInput()">設定座標 →</button>
-    </div>
-
-    <!-- D-Pad -->
-    <div>
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
-        <div class="sec-hdr">方向移動</div>
-        <div class="dist-row">
-          <input type="number" id="pan-dist" value="10" min="1" max="10000" style="width:70px;text-align:center">
-          <span class="dist-unit">m</span>
-        </div>
-      </div>
-      <div class="dpad-wrap">
-        <div class="dpad-row">
-          <button class="dpad-btn dpad-diag" onclick="pan('NW')">↖</button>
-          <button class="dpad-btn" onclick="pan('N')">↑</button>
-          <button class="dpad-btn dpad-diag" onclick="pan('NE')">↗</button>
-        </div>
-        <div class="dpad-row">
-          <button class="dpad-btn" onclick="pan('W')">←</button>
-          <button class="dpad-btn dpad-center"></button>
-          <button class="dpad-btn" onclick="pan('E')">→</button>
-        </div>
-        <div class="dpad-row">
-          <button class="dpad-btn dpad-diag" onclick="pan('SW')">↙</button>
-          <button class="dpad-btn" onclick="pan('S')">↓</button>
-          <button class="dpad-btn dpad-diag" onclick="pan('SE')">↘</button>
-        </div>
-      </div>
-    </div>
-
-    <div class="btn-row">
-      <button class="btn btn-danger" style="flex:1" onclick="clearLocation()">🔴 停止 GPS 模擬</button>
-    </div>
-    <div class="hint">ℹ 點擊地圖設定定位；方向鍵 / WASD 移動</div>
-  </div><!-- end panel-normal -->
-
-  <!-- ── CRUISE PANEL ── -->
-  <div class="panel hidden" id="panel-cruise">
-    <div class="hint" style="background:rgba(232,175,52,.08);border-color:rgba(232,175,52,.25);color:var(--warn)">
-      <span id="cruise-hint-text">點擊地圖依序加入航點，完成後按播放</span>
-    </div>
-    <div>
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
-        <div class="sec-hdr">航點 <span id="wp-count" style="color:var(--primary)">0</span></div>
-        <button class="btn btn-ghost" style="padding:3px 8px;font-size:11px" onclick="clearWaypoints()">清除全部</button>
-      </div>
-      <div class="wp-list" id="wp-list"><div class="wp-empty">尚無航點</div></div>
-    </div>
-    <div>
-      <div class="sec-hdr" style="margin-bottom:8px">移動速度</div>
-      <div class="field-row" style="align-items:center;gap:8px">
-        <input type="number" id="speed-input" value="5" min="0.1" max="999" step="0.5"
-          style="width:90px;text-align:center"
-          oninput="updateSpeed(this.value)"
-          onchange="updateSpeed(this.value)">
-        <span class="dist-unit">km/h</span>
-        <span style="font-size:11px;color:var(--muted);margin-left:auto">每秒更新</span>
-      </div>
-    </div>
-    <div>
-      <div class="sec-hdr" style="margin-bottom:8px">路線資訊</div>
-      <div class="route-info">
-        <div class="info-card"><div class="info-val" id="ri-dist">—</div><div class="info-label">距離</div></div>
-        <div class="info-card"><div class="info-val" id="ri-eta">—</div><div class="info-label">預計時間</div></div>
-        <div class="info-card"><div class="info-val" id="ri-pts">0</div><div class="info-label">航點數</div></div>
-        <div class="info-card"><div class="info-val" id="ri-loop" style="cursor:pointer;color:var(--muted)" onclick="toggleLoop()">關閉</div><div class="info-label">循環</div></div>
-      </div>
-    </div>
-    <div id="progress-section" class="hidden">
-      <div class="progress-wrap">
-        <div style="display:flex;justify-content:space-between">
-          <span class="sec-hdr">播放進度</span>
-          <span id="play-status-text" style="font-size:11px;color:var(--primary)"></span>
-        </div>
-        <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
-        <div class="progress-text" id="progress-text">0 / 0</div>
-      </div>
-    </div>
-    <div class="btn-row">
-      <button class="btn btn-primary" id="btn-play" onclick="playCruise()" style="flex:1">▶ 播放</button>
-      <button class="btn btn-ghost" id="btn-stop" onclick="stopCruise()" disabled>■ 停止</button>
-    </div>
-    <div class="btn-row">
-      <button class="btn btn-ghost" onclick="exportGPX()" style="flex:1">⬇ 匯出 GPX</button>
-      <button class="btn btn-ghost" onclick="undoWaypoint()" title="撤銷">↩</button>
-    </div>
-  </div><!-- end panel-cruise -->
-
-  <!-- ── FAVORITES PANEL ── -->
-  <div class="panel hidden" id="panel-fav">
-    <div class="btn-row">
-      <button class="btn btn-primary" style="flex:1" onclick="addCurrentToFav()">⭐ 加入目前位置</button>
-    </div>
-    <div>
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
-        <div class="sec-hdr">我的最愛 <span id="fav-count" style="color:var(--primary);font-weight:600">0</span></div>
-        <button class="device-scan-btn" onclick="clearAllFavs()">清除全部</button>
-      </div>
-      <div id="fav-list"><div class="fav-empty">尚無儲存地點<br>點擊 ⭐ 或從搜尋結果加入</div></div>
-    </div>
-    <div class="hint">ℹ 搜尋結果 Popup 可直接加入最愛</div>
-  </div><!-- end panel-fav -->
-
-  <!-- Launcher info -->
-  <div id="tunnel-toggle" class="tunnel-toggle" onclick="toggleTunnel()">
-    <span class="arrow">▶</span>
-    <span>啟動指令</span>
-  </div>
-  <div id="tunnel-content">
-    <div class="sec-hdr" style="margin-bottom:8px">一鍵啟動 Launcher</div>
-    <div class="tunnel-cmd" onclick="copyCmd(this)" title="點擊複製">sudo python3 gps_launcher.py</div>
-    <div style="font-size:11px;color:var(--muted);line-height:1.6">
-      Launcher 自動偵測 iPhone、建立 tunnel、啟動 GPS。<br>
-      只需執行一次，之後插拔裝置自動處理。
-    </div>
+    <div><div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px"><div class="sec-hdr">目前座標</div><div style="display:flex;gap:4px"><button class="btn btn-ghost" style="padding:3px 8px;font-size:10px" onclick="openAddFavModal(state.lat,state.lon)">⭐</button><button class="btn btn-ghost" style="padding:3px 8px;font-size:10px" onclick="copyCoords()">⎘ 複製</button></div></div><div class="coord-box"><div class="coord-row"><span class="coord-lbl">Lat</span><span class="coord-val" id="d-lat">—</span></div><div class="coord-row"><span class="coord-lbl">Lon</span><span class="coord-val" id="d-lon">—</span></div><div class="coord-row"><span class="coord-lbl">當地時間</span><span class="coord-val" id="d-time" style="font-size:11px">—</span></div><div class="coord-row"><span class="coord-lbl">跨日</span><span class="coord-val" id="d-crossday">—</span></div></div></div>
+    <div><div class="sec-hdr" style="margin-bottom:8px">裝置狀態</div><div class="stat-card"><div class="stat-row"><span class="stat-k">GPS 連線</span><span class="stat-v" id="sv-conn">—</span></div><div class="stat-row"><span class="stat-k">模擬中</span><span class="stat-v" id="sv-sim">—</span></div><div class="stat-row"><span class="stat-k">送出次數</span><span class="stat-v" id="sv-cnt">—</span></div><div class="stat-row"><span class="stat-k">運行時間</span><span class="stat-v" id="sv-up">—</span></div></div></div>
+    <div><div class="sec-hdr" style="margin-bottom:8px">手動輸入座標</div><div class="field-row" style="margin-bottom:6px"><input type="number" id="in-lat" placeholder="Lat" step="0.0001" value="25.0330"><input type="number" id="in-lon" placeholder="Lon" step="0.0001" value="121.5654"></div><button class="go-btn" style="width:100%" onclick="gotoInput()">飛過去 →</button></div>
+    <div><div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px"><div class="sec-hdr">方向移動</div><div class="dist-row"><input type="number" id="pan-dist" value="10" min="1" max="10000" style="width:65px;text-align:center"><span class="dist-unit">m</span></div></div><div class="dpad"><div class="dpad-row"><button class="dpad-btn dpad-diag" onclick="pan('NW')">↖</button><button class="dpad-btn" onclick="pan('N')">↑</button><button class="dpad-btn dpad-diag" onclick="pan('NE')">↗</button></div><div class="dpad-row"><button class="dpad-btn" onclick="pan('W')">←</button><button class="dpad-btn dpad-mid"></button><button class="dpad-btn" onclick="pan('E')">→</button></div><div class="dpad-row"><button class="dpad-btn dpad-diag" onclick="pan('SW')">↙</button><button class="dpad-btn" onclick="pan('S')">↓</button><button class="dpad-btn dpad-diag" onclick="pan('SE')">↘</button></div></div></div>
+    <div class="btn-row"><button class="btn btn-danger" style="flex:1" onclick="clearLocation()">🔴 停止模擬</button></div>
+    <div class="hint">💡 點擊地圖 → 燈箱確認 → 按「飛過去」才設定 GPS</div>
   </div>
 
+  <!-- CRUISE -->
+  <div class="panel hide" id="panel-cruise">
+    <div class="hint" style="background:rgba(240,192,64,.08);border-color:rgba(240,192,64,.2);color:var(--warn)"><span id="cruise-hint">點擊地圖依序加入航點，完成後按播放</span></div>
+    <div><div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px"><div class="sec-hdr">航點 <span id="wp-count" style="color:var(--accent)">0</span></div><button class="btn btn-ghost" style="padding:3px 8px;font-size:10px" onclick="clearWaypoints()">清除全部</button></div><div class="wp-list" id="wp-list"><div class="wp-empty">尚無航點</div></div></div>
+    <div><div class="sec-hdr" style="margin-bottom:8px">移動速度</div><select class="speed-select" id="speed-select" onchange="updateSpeed(this.value)"><option value="5">🚶 步行 — 5 km/h</option><option value="12">🚲 YouBike — 12 km/h</option><option value="18" selected>🛵 騎車 — 18 km/h</option><option value="60">🚗 開車 — 60 km/h</option></select></div>
+    <div><div class="sec-hdr" style="margin-bottom:8px">路線資訊</div><div class="route-info"><div class="info-card"><div class="info-val" id="ri-dist">—</div><div class="info-lbl">距離</div></div><div class="info-card"><div class="info-val" id="ri-eta">—</div><div class="info-lbl">預計時間</div></div><div class="info-card"><div class="info-val" id="ri-pts">0</div><div class="info-lbl">航點數</div></div><div class="info-card"><div class="info-val" id="ri-loop" style="cursor:pointer;color:var(--muted)" onclick="toggleLoop()">關閉</div><div class="info-lbl">循環</div></div></div></div>
+  </div>
+
+  <!-- FAVORITES -->
+  <div class="panel hide" id="panel-fav" style="padding:0">
+    <div id="fav-list"><div class="fav-empty">尚無儲存地點<br>點擊 ⭐ 加入最愛</div></div>
+  </div>
+
+  <!-- CRUISE BOTTOM BAR - sticky play/stop controls -->
+  <div id="cruise-bottom-bar" class="hide" style="flex-shrink:0;border-top:1px solid var(--border);background:var(--surf)">
+    <div id="progress-sec" class="hide" style="padding:8px 18px 0"><div style="display:flex;flex-direction:column;gap:5px"><div style="display:flex;justify-content:space-between"><span class="sec-hdr">播放進度</span><span id="play-label" style="font-size:10px;color:var(--accent)"></span></div><div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div><div style="font-size:10px;color:var(--muted)" id="progress-text">0 / 0</div></div></div>
+    <div style="padding:8px 18px"><div class="btn-row" style="margin-bottom:6px"><button class="btn btn-accent" id="btn-play" onclick="playCruise()" style="flex:1">▶ 播放</button><button class="btn btn-ghost" id="btn-stop" onclick="stopCruise()" disabled>■ 停止</button></div><div class="btn-row"><button class="btn btn-ghost" onclick="exportGPX()" style="flex:1">⬇ 匯出 GPX</button><button class="btn btn-ghost" onclick="undoWaypoint()">↩</button></div></div>
+  </div>
+
+  <div class="tunnel-toggle" onclick="toggleTunnel()"><span class="arrow">▶</span><span>啟動指令</span></div>
+  <div id="tunnel-content"><div class="sec-hdr" style="margin-bottom:8px">一鍵啟動</div><div class="tunnel-cmd" onclick="copyCmd(this)">sudo python3 gps_launcher.py</div><div style="font-size:10px;color:var(--muted);line-height:1.6">Launcher 自動偵測 iPhone、建立 tunnel、啟動 GPS。</div></div>
 </aside>
 
-<!-- MAP -->
 <div id="map-wrap">
   <div id="map"></div>
   <div id="mode-badge">📍 一般模式</div>
-  <div id="device-hud"><span class="dh-name" id="hud-dev">未選擇裝置</span></div>
+  <div id="dev-hud"><span class="dh-name" id="hud-dev">未選擇裝置</span></div>
   <div id="coord-hud">—</div>
-  <div id="map-hint" class="hidden">✚ 點擊地圖加入航點</div>
+  <div id="map-hint" class="hide">✚ 點擊地圖加入航點</div>
   <div id="toast"></div>
+  <div id="confirm-wrap"></div>
+</div>
 </div>
 
+<div id="fav-modal" class="modal-overlay" style="display:none" onclick="if(event.target===this) closeFavModal()">
+  <div class="modal">
+    <h3>⭐ 加入我的最愛</h3>
+    <label>名稱</label><input type="text" id="fm-name" placeholder="例：我家、公司、新宿巨菇">
+    <label>分類</label><div class="modal-cats" id="fm-cats"></div>
+    <label>座標</label><div style="font-family:var(--mono);font-size:12px;color:var(--accent);margin-bottom:16px" id="fm-coords">—</div>
+    <div class="modal-actions"><button class="btn btn-ghost" onclick="closeFavModal()">取消</button><button class="btn btn-accent" onclick="confirmAddFav()">確認加入</button></div>
+  </div>
 </div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
-// ── Settings ──────────────────────────────────────────────────────
-const META  = 'http://localhost:8090';
-const POLL_MS = 1500;
-
-// ── State ─────────────────────────────────────────────────────────
-const state = {
-  mode: 'normal',
-  lat: 25.0330, lon: 121.5654,  // Taipei 101 (default value, not a real location)
-  deviceIdx: null,   // Currently selected device.idx
-  devices: [],
-  speed: 5, loop: false,
-  playing: false, cruiseTimer: null,
-};
-let map, phoneMarkers = {}, pulseMarkers = {}, routeLine;
-let wpMarkers = [], wpData = [];
-let toastTimer = null;
-
-// ── Init ───────────────────────────────────────────────────────────
-window.onload = () => {
-  initMap();
-  refreshDevices();
-  loadFavorites();
-  setInterval(pollDevices, POLL_MS);
-};
-
-function initMap() {
-  map = L.map('map', { center: [state.lat, state.lon], zoom: 15, zoomControl: false });
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    attribution: '© OpenStreetMap contributors', maxZoom: 19
-  }).addTo(map);
-  L.control.zoom({ position: 'topright' }).addTo(map);
-  map.on('click', onMapClick);
-  map.on('mousemove', e => {
-    document.getElementById('coord-hud').textContent =
-      `${e.latlng.lat.toFixed(6)}, ${e.latlng.lng.toFixed(6)}`;
-  });
-}
-
-function getOrCreateMarkers(idx) {
-  if (!phoneMarkers[idx]) {
-    const colors = ['#4f98a3','#e8af34','#6daa45','#d16374','#a374d1'];
-    const col = colors[idx % colors.length];
-    pulseMarkers[idx] = L.marker([state.lat, state.lon], {
-      icon: L.divIcon({ className:'', html:`<div style="width:40px;height:40px;background:${col}26;border-radius:50%;border:2px solid ${col}66;animation:ripple 2s infinite"></div>`, iconSize:[40,40], iconAnchor:[20,20] }),
-      interactive:false, zIndexOffset:900
-    }).addTo(map);
-    phoneMarkers[idx] = L.marker([state.lat, state.lon], {
-      icon: L.divIcon({ className:'', html:`<div style="width:16px;height:16px;background:${col};border:3px solid white;border-radius:50%;box-shadow:0 2px 8px rgba(0,0,0,.5)"></div>`, iconSize:[16,16], iconAnchor:[8,8] }),
-      zIndexOffset: 1000 + idx
-    }).addTo(map);
-    const dev = state.devices.find(d => d.idx === idx);
-    if (dev) phoneMarkers[idx].bindTooltip(dev.name, { permanent: false });
-  }
-  return { phone: phoneMarkers[idx], pulse: pulseMarkers[idx] };
-}
-
-// ── Map Click ──────────────────────────────────────────────────────
-function onMapClick(e) {
-  const { lat, lng } = e.latlng;
-  if (state.mode === 'normal') gotoCoord(lat, lng);
-  else if (state.mode === 'cruise' && !state.playing) addWaypoint(lat, lng);
-}
-
-// ── Mode Toggle ────────────────────────────────────────────────────
-function setMode(m) {
-  state.mode = m;
-  document.getElementById('panel-normal').classList.toggle('hidden', m !== 'normal');
-  document.getElementById('panel-cruise').classList.toggle('hidden', m !== 'cruise');
-  document.getElementById('panel-fav').classList.toggle('hidden', m !== 'fav');
-  document.getElementById('tab-normal').classList.toggle('active', m === 'normal');
-  document.getElementById('tab-cruise').classList.toggle('active', m === 'cruise');
-  document.getElementById('tab-fav').classList.toggle('active', m === 'fav');
-  const badges = { normal:'📍 一般模式', cruise:'🗺 巡航模式', fav:'⭐ 我的最愛' };
-  document.getElementById('mode-badge').textContent = badges[m] || '';
-  document.getElementById('map-hint').classList.toggle('hidden', m !== 'cruise');
-  if (m === 'fav') renderFavorites();
-}
-
-// ── Device List ────────────────────────────────────────────────────
-async function refreshDevices() {
-  try {
-    const devs = await fetch(`${META}/devices`).then(r => r.json());
-    state.devices = devs;
-    renderDeviceList(devs);
-    document.getElementById('launcher-sub').textContent =
-      `${devs.length} 台裝置 · Launcher 已連線`;
-
-    // Select first connected device by default
-    if (state.deviceIdx === null) {
-      const first = devs.find(d => d.connected) || devs[0];
-      if (first) selectDevice(first.idx, false);
-    }
-  } catch(e) {
-    document.getElementById('launcher-sub').textContent = 'Launcher 未啟動';
-    document.getElementById('device-list').innerHTML =
-      '<div class="no-devices">⚠ 請啟動 gps_launcher.py</div>';
+const META='http://localhost:8090',POLL_MS=1500,FAV_KEY='pikmin_fly_favs_v2';
+const CATEGORIES={'base':{icon:'🏠',label:'基地',desc:'家/公司'},'bigmush-early':{icon:'🍄⏪',label:'提前巨菇',desc:'週五跨日提前打'},'bigmush-late':{icon:'🍄⏩',label:'延長巨菇',desc:'週一跨日延長打'},'event-mush':{icon:'🍄🎫',label:'活動菇',desc:'#美片 活動菇'},'flower':{icon:'🌸',label:'花點',desc:'花任務座標'}};
+const CAT_KEYS=Object.keys(CATEGORIES);
+const state={mode:'normal',lat:25.0330,lon:121.5654,deviceIdx:null,devices:[],speed:18,loop:false,playing:false,cruiseTimer:null,favFilter:'all',favSearch:''};
+let map,phoneMarkers={},pulseMarkers={},routeLine,wpMarkers=[],wpData=[],toastTimer=null,_favs=[];
+let _fmLat=null,_fmLon=null,_fmCat='base',_searchCache=[],_searchMarker=null;
+let _confirmPlaceName=''; // Stores resolved place name for current lightbox
+const _geoCache={};
+async function reverseGeocode(lat,lon){
+  const key=`${lat.toFixed(3)},${lon.toFixed(3)}`;
+  if(_geoCache[key])return _geoCache[key];
+  try{
+    const res=await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json&addressdetails=1&accept-language=zh-TW,zh,en&zoom=10`,{headers:{'User-Agent':'PikminFly/2.1'},signal:AbortSignal.timeout(6000)});
+    const data=await res.json();
+    if(!data.address)throw 0;
+    const a=data.address;
+    // Build #國家城市 format
+    const country=a.country||'';
+    const city=a.city||a.town||a.village||a.county||a.state||'';
+    const district=a.suburb||a.neighbourhood||a.quarter||'';
+    let label='#';
+    if(country)label+=country;
+    if(city)label+=city;
+    if(district&&district!==city)label+=district;
+    if(label==='#')label=`#${data.display_name?.split(',')[0]||'未知'}`;
+    _geoCache[key]=label;
+    return label;
+  }catch{
+    _geoCache[key]='';
+    return '';
   }
 }
 
-function renderDeviceList(devs) {
-  const el = document.getElementById('device-list');
-  if (!devs.length) { el.innerHTML = '<div class="no-devices">無已連線裝置</div>'; return; }
-  el.innerHTML = devs.map(d => {
-    const dotCls = d.connected ? 'ok' : (d.tunnel_ok ? 'connecting' : 'err');
-    const sub = d.connected
-      ? (d.simulating ? `模擬中 · ${d.last_lat?.toFixed(4) ?? '—'}, ${d.last_lon?.toFixed(4) ?? '—'}` : `已連線 · iOS ${d.ios}`)
-      : (d.tunnel_ok ? 'GPS 連線中...' : '建立 Tunnel...');
-    const sel = state.deviceIdx === d.idx ? 'selected' : '';
-    return `<div class="device-card ${sel}" onclick="selectDevice(${d.idx})">
-      <div class="dc-dot ${dotCls}"></div>
-      <div class="dc-info">
-        <div class="dc-name">${d.name}</div>
-        <div class="dc-sub">${sub}</div>
-      </div>
-      ${state.deviceIdx === d.idx ? '<div class="dc-badge">使用中</div>' : ''}
-    </div>`;
-  }).join('');
-}
+window.onload=()=>{initMap();loadFavorites();refreshDevices();renderQuickBar();setInterval(pollDevices,POLL_MS)};
 
-function selectDevice(idx, showToastMsg = true) {
-  state.deviceIdx = idx;
-  const dev = state.devices.find(d => d.idx === idx);
-  if (dev) {
-    document.getElementById('hud-dev').textContent = dev.name;
-    if (showToastMsg) showToast(`切換至 ${dev.name}`, 'ok');
-    renderDeviceList(state.devices);
-    // Create map marker
-    getOrCreateMarkers(idx);
-    // Sync coordinates
-    if (dev.last_lat != null && dev.last_lon != null) {
-      gotoCoord(parseFloat(dev.last_lat), parseFloat(dev.last_lon), true);
-    }
-  }
-}
+function initMap(){map=L.map('map',{center:[state.lat,state.lon],zoom:15,zoomControl:false});L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'&copy; OpenStreetMap',maxZoom:19}).addTo(map);L.control.zoom({position:'topright'}).addTo(map);map.on('click',onMapClick);map.on('mousemove',e=>{document.getElementById('coord-hud').textContent=`${e.latlng.lat.toFixed(6)}, ${e.latlng.lng.toFixed(6)}`})}
 
-// ── Status Polling ────────────────────────────────────────────────
-async function pollDevices() {
-  try {
-    const devs = await fetch(`${META}/devices`).then(r => r.json());
-    state.devices = devs;
-    renderDeviceList(devs);
+function getOrCreateMarkers(idx){if(!phoneMarkers[idx]){const cols=['#5bb8a6','#f0c040','#e85d4a','#9b7ed8','#4a9de8'],c=cols[idx%cols.length];pulseMarkers[idx]=L.marker([state.lat,state.lon],{icon:L.divIcon({className:'',html:`<div style="width:40px;height:40px;background:${c}26;border-radius:50%;border:2px solid ${c}66;animation:ripple 2s infinite"></div>`,iconSize:[40,40],iconAnchor:[20,20]}),interactive:false,zIndexOffset:900}).addTo(map);phoneMarkers[idx]=L.marker([state.lat,state.lon],{icon:L.divIcon({className:'',html:`<div style="width:16px;height:16px;background:${c};border:3px solid white;border-radius:50%;box-shadow:0 2px 8px rgba(0,0,0,.5)"></div>`,iconSize:[16,16],iconAnchor:[8,8]}),zIndexOffset:1000+idx}).addTo(map);const dev=state.devices.find(d=>d.idx===idx);if(dev)phoneMarkers[idx].bindTooltip(dev.name,{permanent:false})}return{phone:phoneMarkers[idx],pulse:pulseMarkers[idx]}}
 
-    const cur = devs.find(d => d.idx === state.deviceIdx);
-    if (!cur) {
-      const next = devs.find(d => d.connected) || devs[0];
-      if (next) {
-        selectDevice(next.idx, true);
-      } else {
-        state.deviceIdx = null;
-        document.getElementById('hud-dev').textContent = '未選擇裝置';
-      }
-      return;
-    }
+// ═══ MAP CLICK → CONFIRM LIGHTBOX ═══
+function onMapClick(e){const{lat,lng}=e.latlng;if(state.mode==='cruise'&&!state.playing){addWaypoint(lat,lng);return}showConfirmLightbox(lat,lng)}
 
-    // Update status card
-    document.getElementById('sv-connected').textContent  = cur.connected  ? '已連線' : '未連線';
-    document.getElementById('sv-connected').className    = `status-val ${cur.connected ? 'ok' : 'err'}`;
-    document.getElementById('sv-simulating').textContent = cur.simulating ? '是' : '否';
-    document.getElementById('sv-simulating').className   = `status-val ${cur.simulating ? 'ok' : 'warn'}`;
-    document.getElementById('sv-count').textContent      = cur.set_count ?? '—';
-    document.getElementById('sv-uptime').textContent     = cur.uptime_sec != null ? fmtTime(cur.uptime_sec) : '—';
-
-    // Sync coordinates (after reconnect)
-    if (cur.last_lat != null && cur.last_lon != null) {
-      const la = parseFloat(cur.last_lat), lo = parseFloat(cur.last_lon);
-      if (la !== state.lat || lo !== state.lon) gotoCoord(la, lo, true);
-    }
-
-    // Error toast
-    if (cur.error && cur.error !== window.lastErr) {
-      window.lastErr = cur.error;
-      showToast(cur.error, 'err');
-    } else if (cur.connected) window.lastErr = null;
-
-  } catch(e) { /* launcher 可能暫時不可用 */ }
-}
-
-// ── Set Coordinates ────────────────────────────────────────────────
-function gotoCoord(lat, lon, silent = false) {
-  state.lat = lat; state.lon = lon;
-
-  // Update map marker for selected device
-  if (state.deviceIdx !== null) {
-    const m = getOrCreateMarkers(state.deviceIdx);
-    m.phone.setLatLng([lat, lon]);
-    m.pulse.setLatLng([lat, lon]);
-  }
-  document.getElementById('disp-lat').textContent = lat.toFixed(6);
-  document.getElementById('disp-lon').textContent = lon.toFixed(6);
-  document.getElementById('in-lat').value = lat.toFixed(6);
-  document.getElementById('in-lon').value = lon.toFixed(6);
-  scheduleTzUpdate(lat, lon);
-
-  if (!silent) {
-    if (state.deviceIdx === null) { showToast('請先選擇裝置', 'err'); return; }
-    fetch(`${META}/device/${state.deviceIdx}/set`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ lat, lon })
-    }).then(r => r.json()).then(r => {
-      if (r.ok) showToast(`${lat.toFixed(5)}, ${lon.toFixed(5)}`, 'ok');
-      else showToast(r.error, 'err');
-    }).catch(() => showToast('無法連線 Launcher', 'err'));
-  }
-}
-
-function gotoInput() {
-  const lat = parseFloat(document.getElementById('in-lat').value);
-  const lon = parseFloat(document.getElementById('in-lon').value);
-  if (isNaN(lat) || isNaN(lon)) { showToast('座標格式錯誤', 'err'); return; }
-  gotoCoord(lat, lon);
-  map.setView([lat, lon]);
-}
-
-// ── Directional Move ───────────────────────────────────────────────
-function pan(dir) {
-  const m = parseFloat(document.getElementById('pan-dist').value) || 10;
-  const dlat = m / 111320;
-  const dlon = m / (111320 * Math.cos(state.lat * Math.PI / 180));
-  const dirs = {
-    N:[dlat,0],S:[-dlat,0],E:[0,dlon],W:[0,-dlon],
-    NE:[dlat*.707,dlon*.707],NW:[dlat*.707,-dlon*.707],
-    SE:[-dlat*.707,dlon*.707],SW:[-dlat*.707,-dlon*.707]
-  };
-  const [la, lo] = dirs[dir] || [0, 0];
-  gotoCoord(state.lat + la, state.lon + lo);
-}
-
-// ── Clear GPS ─────────────────────────────────────────────────────
-function clearLocation() {
-  if (state.deviceIdx === null) { showToast('請先選擇裝置', 'err'); return; }
-  fetch(`${META}/device/${state.deviceIdx}/clear`, { method: 'POST' })
-    .then(r => r.json()).then(r => {
-      if (r.ok) showToast('GPS 模擬已停止', 'ok');
-      else showToast(r.error, 'err');
-    }).catch(() => showToast('無法連線 Launcher', 'err'));
-}
-
-// ── Waypoints ──────────────────────────────────────────────────────
-function addWaypoint(lat, lon) {
-  const idx = wpData.length;
-  wpData.push({ lat, lon });
-  const marker = L.marker([lat, lon], {
-    icon: createWpIcon(idx + 1), draggable: true, zIndexOffset: 500
-  }).addTo(map);
-  marker.on('dragend', e => {
-    const p = e.target.getLatLng();
-    wpData[idx] = { lat: p.lat, lon: p.lng };
-    updateWpList(); updateRouteInfo();
-  });
-  marker.on('dblclick', () => removeWaypoint(idx));
-  marker.bindTooltip(`${idx + 1}`, { permanent: false });
-  wpMarkers.push(marker);
-  updateWpList(); updateRoute(); updateRouteInfo();
-}
-
-function removeWaypoint(i) {
-  map.removeLayer(wpMarkers[i]);
-  wpMarkers.splice(i, 1); wpData.splice(i, 1);
-  wpMarkers.forEach((m, j) => m.setIcon(createWpIcon(j + 1)));
-  updateWpList(); updateRoute(); updateRouteInfo();
-}
-function undoWaypoint() { if (wpData.length) removeWaypoint(wpData.length - 1); }
-function clearWaypoints() {
-  wpMarkers.forEach(m => map.removeLayer(m));
-  wpMarkers = []; wpData = [];
-  if (routeLine) { map.removeLayer(routeLine); routeLine = null; }
-  updateWpList(); updateRouteInfo();
-}
-function updateWpList() {
-  const el = document.getElementById('wp-list');
-  document.getElementById('wp-count').textContent = wpData.length;
-  document.getElementById('ri-pts').textContent   = wpData.length;
-  if (!wpData.length) { el.innerHTML = '<div class="wp-empty">尚無航點</div>'; return; }
-  el.innerHTML = wpData.map((wp, i) => `
-    <div class="wp-item">
-      <div class="wp-num">${i+1}</div>
-      <div class="wp-coords">${wp.lat.toFixed(5)}, ${wp.lon.toFixed(5)}</div>
-      <button class="wp-del" onclick="removeWaypoint(${i})">×</button>
-    </div>`).join('');
-}
-function createWpIcon(n) {
-  return L.divIcon({ className:'', html:`<div style="width:28px;height:28px;background:#e8af34;border:2px solid white;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#1a1a1a;box-shadow:0 2px 8px rgba(0,0,0,.4)">${n}</div>`, iconSize:[28,28], iconAnchor:[14,14] });
-}
-function updateRoute() {
-  if (routeLine) { map.removeLayer(routeLine); routeLine = null; }
-  if (wpData.length > 1)
-    routeLine = L.polyline(wpData.map(w => [w.lat, w.lon]),
-      { color:'#e8af34', weight:2.5, opacity:.7, dashArray:'6,4' }).addTo(map);
-}
-
-// ── Speed / Loop ───────────────────────────────────────────────────
-function updateSpeed(v) {
-  const val = parseFloat(v);
-  if (isNaN(val) || val <= 0) return;
-  state.speed = val;
-  updateRouteInfo();
-}
-function toggleLoop() {
-  state.loop = !state.loop;
-  const el = document.getElementById('ri-loop');
-  el.textContent = state.loop ? '開啟' : '關閉';
-  el.style.color = state.loop ? 'var(--success)' : 'var(--muted)';
-}
-function updateRouteInfo() {
-  if (wpData.length < 2) { document.getElementById('ri-dist').textContent = '—'; document.getElementById('ri-eta').textContent = '—'; return; }
-  let dist = 0;
-  for (let i = 1; i < wpData.length; i++) dist += haversine(wpData[i-1].lat, wpData[i-1].lon, wpData[i].lat, wpData[i].lon);
-  const secs = dist / (state.speed * 1000 / 3600);
-  document.getElementById('ri-dist').textContent = dist > 1000 ? `${(dist/1000).toFixed(2)} km` : `${Math.round(dist)} m`;
-  document.getElementById('ri-eta').textContent  = fmtTime(secs);
-}
-function fmtTime(s) {
-  if (s < 60)   return `${Math.round(s)}s`;
-  if (s < 3600) return `${Math.floor(s/60)}m ${Math.round(s%60)}s`;
-  return `${Math.floor(s/3600)}h ${Math.floor((s%3600)/60)}m`;
-}
-function haversine(la1,lo1,la2,lo2) {
-  const R=6371000,p1=la1*Math.PI/180,p2=la2*Math.PI/180;
-  const a=Math.sin((la2-la1)*Math.PI/360)**2+Math.cos(p1)*Math.cos(p2)*Math.sin((lo2-lo1)*Math.PI/360)**2;
-  return 2*R*Math.asin(Math.sqrt(a));
-}
-
-// ── Cruise (frontend only) ─────────────────────────────────────────
-async function playCruise() {
-  if (wpData.length < 2) { showToast('請至少加入 2 個航點', 'err'); return; }
-  if (state.deviceIdx === null) { showToast('請先選擇裝置', 'err'); return; }
-  state.playing = true;
-  document.getElementById('btn-play').disabled = true;
-  document.getElementById('btn-stop').disabled = false;
-  document.getElementById('progress-section').classList.remove('hidden');
-  document.getElementById('cruise-hint-text').textContent = '巡航中...';
-
-  // Build per-second interpolated path from waypoints
-  function buildPath(pts, kmh) {
-    const mps = kmh * 1000 / 3600;
-    const path = [];
-    const segs = pts.length - 1;
-    for (let i = 0; i < segs; i++) {
-      const A = pts[i], B = pts[i + 1];
-      const dist = haversine(A.lat, A.lon, B.lat, B.lon);
-      const steps = Math.max(1, Math.round(dist / mps));
-      for (let s = 0; s < steps; s++) {
-        const t = s / steps;
-        path.push({
-          lat: A.lat + (B.lat - A.lat) * t,
-          lon: A.lon + (B.lon - A.lon) * t,
-          progress: (i + t) / segs,
-          label: `${i+1}→${i+2}`,
-        });
-      }
-    }
-    path.push({ lat: pts[segs].lat, lon: pts[segs].lon, progress: 1, label: `${segs+1}` });
-    return path;
-  }
-
-  let path = buildPath([...wpData], state.speed);
-  let si = 0;
-
-  const step = () => {
-    if (!state.playing) return;
-    if (si >= path.length) {
-      if (state.loop) {
-        path = buildPath([...wpData], state.speed); // Rebuild path in case speed changed
-        si = 0;
-      } else {
-        finishCruise(); return;
-      }
-    }
-    const pt = path[si];
-    gotoCoord(pt.lat, pt.lon);
-    document.getElementById('progress-fill').style.width = `${(pt.progress * 100).toFixed(0)}%`;
-    document.getElementById('progress-text').textContent = `步 ${si + 1} / ${path.length}`;
-    document.getElementById('play-status-text').textContent = pt.label;
-    si++;
-    state.cruiseTimer = setTimeout(step, 1000);
-  };
-  step();
-}
-function stopCruise() {
-  if (state.cruiseTimer) { clearTimeout(state.cruiseTimer); state.cruiseTimer = null; }
-  finishCruise();
-}
-function finishCruise() {
-  state.playing = false;
-  document.getElementById('btn-play').disabled = false;
-  document.getElementById('btn-stop').disabled = true;
-  document.getElementById('progress-section').classList.add('hidden');
-  document.getElementById('cruise-hint-text').textContent = '點擊地圖依序加入航點，完成後按播放';
-  if (!state.loop) showToast('巡航完成', 'ok');
-}
-
-// ── GPX Export ─────────────────────────────────────────────────────
-function exportGPX() {
-  if (wpData.length < 2) { showToast('請至少加入 2 個航點', 'err'); return; }
-  const pts = wpData.map((p,i) => `  <trkpt lat="${p.lat}" lon="${p.lon}"><name>${i+1}</name></trkpt>`).join('\n');
-  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1">\n <trk><name>cruise</name><trkseg>\n${pts}\n </trkseg></trk>\n</gpx>`;
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([xml], { type:'application/gpx+xml' }));
-  a.download = 'cruise_route.gpx'; a.click();
-  showToast('GPX 已匯出', 'ok');
-}
-
-// ── UI Utilities ────────────────────────────────────────────────────
-function toggleTunnel() {
-  const c = document.getElementById('tunnel-content');
-  const t = document.getElementById('tunnel-toggle');
-  const open = c.style.display === 'block';
-  c.style.display = open ? 'none' : 'block';
-  t.classList.toggle('open', !open);
-}
-function copyCmd(el) {
-  navigator.clipboard.writeText(el.textContent.trim()).then(() => showToast('已複製', 'ok'));
-}
-function showToast(msg, type) {
-  const el = document.getElementById('toast');
-  el.textContent = msg;
-  el.className = `show ${type || ''}`;
-  if (toastTimer) clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.className = '', 2800);
-}
-
-
-// ── Timezone lookup with cache (Open-Meteo, no API key required) ────────────
-const _tzCache = {};
-let _tzTimer   = null;
-
-async function lookupTz(lat, lon) {
-  const key = `${lat.toFixed(1)},${lon.toFixed(1)}`;
-  if (_tzCache[key]) return _tzCache[key];
-
-  // Primary: Open-Meteo (free, no API key, CORS open)
-  try {
-    const res  = await fetch(
-      `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m&timezone=auto`,
-      { signal: AbortSignal.timeout(7000) }
-    );
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-    const tz   = data.timezone;
-    if (!tz || tz === 'GMT') throw new Error('no tz');
-    return _buildTzResult(key, tz);
-  } catch(e) {
-    console.warn('Open-Meteo tz fail:', e.message);
-  }
-
-  // Fallback: longitude estimate (±15° per hour, ~±30 min error)
-  const offsetH  = Math.round(lon / 15);
-  const now      = new Date();
-  const utcMs    = now.getTime() + now.getTimezoneOffset() * 60000;
-  const localD   = new Date(utcMs + offsetH * 3600000);
-  const twD      = new Date(utcMs + 8 * 3600000);
-  const localTime = `${String(localD.getUTCHours()).padStart(2,'0')}:${String(localD.getUTCMinutes()).padStart(2,'0')}`;
-  const crossDay  = localD.toDateString() !== twD.toDateString();
-  const result    = { tz: `UTC${offsetH >= 0 ? '+' : ''}${offsetH}(估算)`, localTime, crossDay };
-  _tzCache[key]   = result;
-  return result;
-}
-
-function _buildTzResult(key, tz) {
-  const now       = new Date();
-  const localTime = now.toLocaleTimeString('zh-TW', { timeZone: tz, hour: '2-digit', minute: '2-digit', hour12: false });
-  const localDay  = now.toLocaleDateString('en-CA', { timeZone: tz });
-  const twDay     = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' });
-  const crossDay  = localDay !== twDay;
-  const result    = { tz, localTime, crossDay };
-  _tzCache[key]   = result;
-  return result;
-}
-
-// Update current coord timezone info with debounce
-function scheduleTzUpdate(lat, lon) {
-  if (_tzTimer) clearTimeout(_tzTimer);
-  document.getElementById('disp-time').textContent     = '查詢中...';
-  document.getElementById('disp-crossday').textContent = '—';
-  _tzTimer = setTimeout(async () => {
-    const info = await lookupTz(lat, lon);
-    if (!info) {
-      document.getElementById('disp-time').textContent     = '—';
-      document.getElementById('disp-crossday').textContent = '—';
-      return;
-    }
-    document.getElementById('disp-time').textContent = info.localTime;
-    const cdEl = document.getElementById('disp-crossday');
-    if (info.crossDay) {
-      cdEl.textContent  = '是 ⚠';
-      cdEl.style.color  = 'var(--warn)';
-    } else {
-      cdEl.textContent  = '否';
-      cdEl.style.color  = 'var(--success)';
-    }
-  }, 800);
-}
-
-// Copy current coordinates to clipboard (format: lat,lon)
-function copyCoords() {
-  if (state.lat == null || state.lon == null) { showToast('尚無座標', 'err'); return; }
-  const text = `${state.lat.toFixed(6)},${state.lon.toFixed(6)}`;
-  navigator.clipboard.writeText(text)
-    .then(() => showToast(`已複製 ${text}`, 'ok'))
-    .catch(() => showToast('複製失敗', 'err'));
-}
-
-// ── Location search via Nominatim (OpenStreetMap) ──────────────────
-let _searchTimer = null;
-let _searchMarker = null;
-
-async function searchPlace() {
-  const q = document.getElementById('search-input').value.trim();
-  if (!q) return;
-  const el = document.getElementById('search-results');
-  el.innerHTML = '<div class="sr-loading">搜尋中...</div>';
-  try {
-    const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=json&limit=7&addressdetails=1&accept-language=zh-TW,zh,en`;
-    const res = await fetch(url, { headers: { 'User-Agent': 'iPhoneGPSController/1.0' } });
-    const data = await res.json();
-    renderSearchResults(data);
-  } catch(e) {
-    el.innerHTML = '<div class="sr-empty">搜尋失敗，請確認網路連線</div>';
-  }
-}
-
-// Search result cache
-let _searchCache = [];
-
-function renderSearchResults(data) {
-  const el = document.getElementById('search-results');
-  if (!data.length) { el.innerHTML = '<div class="sr-empty">找不到符合的地點</div>'; return; }
-  _searchCache = data;
-
-  el.innerHTML = data.map((r, i) => {
-    const parts  = r.display_name.split(',').map(s => s.trim());
-    const name   = parts.slice(0, 2).join(', ');
-    const country = (r.address && r.address.country) ? r.address.country : (parts[parts.length - 1] || '');
-    return `<div class="sr-item" data-idx="${i}">
-      <div class="sr-name">${name}</div>
-      <div class="sr-addr">
-        <span class="sr-country">${country}</span>
-        <span class="sr-time" id="sr-time-${i}">⏳</span>
-      </div>
-    </div>`;
-  }).join('');
-
-  el.onclick = e => {
-    const item = e.target.closest('.sr-item');
-    if (!item) return;
-    const r = _searchCache[parseInt(item.dataset.idx)];
-    if (r) jumpToPlace(r);
-  };
-
-  // Fetch timezone for each result in parallel
-  data.forEach((r, i) => {
-    lookupTz(parseFloat(r.lat), parseFloat(r.lon)).then(info => {
-      const el2 = document.getElementById(`sr-time-${i}`);
-      if (!el2) return;
-      if (!info) { el2.textContent = ''; return; }
-      const cdMark = info.crossDay ? ' <span class="sr-cd">跨日</span>' : '';
-      el2.innerHTML = `${info.localTime}${cdMark}`;
-    });
-  });
-}
-
-function jumpToPlace(r) {
-  const la = parseFloat(r.lat), lo = parseFloat(r.lon);
-  map.setView([la, lo], 16);
-
-  if (_searchMarker) map.removeLayer(_searchMarker);
-  _searchMarker = L.marker([la, lo], {
-    icon: L.divIcon({
-      className: '',
-      html: `<div style="width:20px;height:20px;background:#e8af34;border:3px solid white;border-radius:50%;box-shadow:0 2px 8px rgba(0,0,0,.5);animation:pulse 1.5s 3"></div>`,
-      iconSize:[20,20], iconAnchor:[10,10]
-    }),
-    zIndexOffset: 2000
-  }).addTo(map);
-
-  const title = r.display_name.split(',')[0].trim();
-  const coordStr = `${la.toFixed(5)}, ${lo.toFixed(5)}`;
-  const cruiseLink = state.mode === 'cruise'
-    ? ` &nbsp;<a href="#" id="sr-wp-link" style="color:#e8af34">✚ 加入航點</a>` : '';
-  const country = (r.address && r.address.country) ? r.address.country : '';
-
-  _searchMarker.bindPopup(
-    `<div style="font-size:12px;max-width:210px">
-      <b>${title}</b><br>
-      <span style="color:#888;font-size:10px">${coordStr}</span><br>
-      <a href="#" id="sr-set-link" style="color:#4f98a3">📍 設定為 GPS 位置</a>${cruiseLink}<br>
-      <a href="#" id="sr-fav-link" style="color:#e8af34">⭐ 加入我的最愛</a>
-    </div>`, { maxWidth: 230 }
-  ).openPopup();
-
-  map.once('popupopen', () => {
-    const setLink = document.getElementById('sr-set-link');
-    if (setLink) setLink.onclick = e => { e.preventDefault(); gotoCoord(la, lo); };
-    const wpLink = document.getElementById('sr-wp-link');
-    if (wpLink) wpLink.onclick = e => { e.preventDefault(); addWaypoint(la, lo); };
-    const favLink = document.getElementById('sr-fav-link');
-    if (favLink) favLink.onclick = e => { e.preventDefault(); addFavorite(la, lo, title, country); showToast('⭐ 已加入最愛', 'ok'); };
-  });
-
-  showToast(title, 'ok');
-  document.getElementById('search-results').innerHTML = '';
-  document.getElementById('search-input').value = title;
-}
-
-function clearSearchResults() {
-  document.getElementById('search-results').innerHTML = '';
-  if (_searchMarker) { map.removeLayer(_searchMarker); _searchMarker = null; }
-}
-
-
-// ── Favorites management (persisted in localStorage) ──────────────
-const FAV_KEY = 'gps_favorites_v1';
-let _favs = [];
-
-function loadFavorites() {
-  try { _favs = JSON.parse(localStorage.getItem(FAV_KEY) || '[]'); } catch(e) { _favs = []; }
-}
-function saveFavorites() {
-  localStorage.setItem(FAV_KEY, JSON.stringify(_favs));
-  document.getElementById('fav-count').textContent = _favs.length;
-}
-
-function addFavorite(lat, lon, name, country) {
-  // Prevent duplicate coordinates
-  if (_favs.some(f => Math.abs(f.lat - lat) < 0.00001 && Math.abs(f.lon - lon) < 0.00001)) {
-    showToast('此座標已在最愛中', 'err'); return;
-  }
-  const cleanName = (name || `${lat.toFixed(5)},${lon.toFixed(5)}`).trim();
-  _favs.push({ id: Date.now(), name: cleanName, lat, lon, country: country || '' });
-  saveFavorites();
-  if (state.mode === 'fav') renderFavorites();
-}
-
-function addCurrentToFav() {
-  if (state.lat == null) { showToast('尚無座標', 'err'); return; }
-  const name = prompt('請輸入地標名稱', `地標 ${_favs.length + 1}`);
-  if (name === null) return; // Cancel
-  addFavorite(state.lat, state.lon, name, '');
-  showToast(`⭐ "${name}" 已加入最愛`, 'ok');
-}
-
-function deleteFavorite(id) {
-  _favs = _favs.filter(f => f.id !== id);
-  saveFavorites();
-  renderFavorites();
-}
-
-function renameFavorite(id) {
-  const f = _favs.find(f => f.id === id);
-  if (!f) return;
-  const name = prompt('輸入新名稱', f.name);
-  if (!name || !name.trim()) return;
-  f.name = name.trim();
-  saveFavorites();
-  renderFavorites();
-}
-
-function clearAllFavs() {
-  if (!_favs.length) return;
-  if (!confirm(`確定清除全部 ${_favs.length} 個最愛地點？`)) return;
-  _favs = [];
-  saveFavorites();
-  renderFavorites();
-}
-
-function renderFavorites() {
-  const el = document.getElementById('fav-list');
-  document.getElementById('fav-count').textContent = _favs.length;
-  if (!_favs.length) {
-    el.innerHTML = '<div class="fav-empty">尚無儲存地點<br>點擊 ⭐ 或從搜尋結果加入</div>';
-    return;
-  }
-  el.innerHTML = _favs.map(f => `
-    <div class="fav-item" data-id="${f.id}">
-      <div class="fav-star">⭐</div>
-      <div class="fav-body">
-        <div class="fav-name">${f.name}</div>
-        <div class="fav-coords">${f.lat.toFixed(5)}, ${f.lon.toFixed(5)}</div>
-        <div class="fav-meta">
-          ${f.country ? `<span class="fav-country">${f.country}</span>` : ''}
-          <span class="fav-time" id="ft-${f.id}">⏳</span>
+function showConfirmLightbox(lat,lon,placeName){
+  dismissConfirm();
+  _confirmPlaceName=placeName||'';
+  const wpBtn=state.mode==='cruise'?`<div class="cb-btn cb-btn-wp" onclick="addWaypoint(${lat},${lon});dismissConfirm()">✚ 加入航點</div>`:'';
+  document.getElementById('confirm-wrap').innerHTML=`
+    <div class="confirm-overlay">
+      <div class="confirm-box">
+        <div class="cb-title">📍 確認飛行位置</div>
+        <div class="cb-place" id="cb-place" style="font-size:13px;font-weight:600;color:var(--pikmin-yellow);margin:4px 0 2px">${placeName?placeName:'⏳ 查詢地區...'}</div>
+        <div class="cb-coords">${lat.toFixed(6)}, ${lon.toFixed(6)}</div>
+        <div class="cb-tz" id="cb-tz">⏳ 查詢當地時間...</div>
+        <div class="cb-btns">
+          <div class="cb-btn cb-btn-fly" id="cb-fly-btn" onclick="doFly(${lat},${lon})">📍 飛過去</div>
+          <div class="cb-row">
+            <div class="cb-btn cb-btn-fav" onclick="openAddFavModal(${lat},${lon},_confirmPlaceName);dismissConfirm()">⭐ 加入最愛</div>
+            ${wpBtn}
+          </div>
+          <div class="cb-btn cb-btn-close" onclick="dismissConfirm()">✕ 關閉</div>
         </div>
+        <div id="cb-feedback"></div>
       </div>
-      <div class="fav-btns">
-        <button class="fav-btn fav-go"   data-action="go"     title="跳轉">🗺</button>
-        <button class="fav-btn fav-gps"  data-action="gps"    title="設定GPS">📍</button>
-        <button class="fav-btn fav-edit" data-action="rename" title="重新命名">✏</button>
-        <button class="fav-btn fav-del"  data-action="del"    title="刪除">🗑</button>
-      </div>
-    </div>`).join('');
-
-  // Event delegation for favorite item actions
-  el.onclick = e => {
-    const btn  = e.target.closest('[data-action]');
-    const item = e.target.closest('.fav-item');
-    if (!item) return;
-    const id  = parseInt(item.dataset.id);
-    const f   = _favs.find(f => f.id === id);
-    if (!f) return;
-    if (!btn) { map.setView([f.lat, f.lon], 16); return; } // Navigate to location by name click
-    const act = btn.dataset.action;
-    if (act === 'go')     map.setView([f.lat, f.lon], 16);
-    if (act === 'gps')    { gotoCoord(f.lat, f.lon); showToast(`📍 ${f.name}`, 'ok'); }
-    if (act === 'rename') renameFavorite(id);
-    if (act === 'del')    deleteFavorite(id);
-  };
-
-  // Async timezone lookup for each favorite
-  _favs.forEach(f => {
-    lookupTz(f.lat, f.lon).then(info => {
-      const el2 = document.getElementById(`ft-${f.id}`);
-      if (!el2 || !info) return;
-      const cd = info.crossDay ? ' <span class="sr-cd">跨日</span>' : '';
-      el2.innerHTML = `${info.localTime}${cd}`;
+    </div>`;
+  // Timezone lookup
+  lookupTz(lat,lon).then(info=>{const el=document.getElementById('cb-tz');if(!el||!info)return;const cd=info.crossDay?' <span style="color:var(--warn);font-weight:600">⚠ 跨日</span>':' <span style="color:var(--success)">✓ 同日</span>';el.innerHTML=`當地 ${info.localTime}${cd}`});
+  // Reverse geocode if no name provided
+  if(!placeName){
+    reverseGeocode(lat,lon).then(name=>{
+      _confirmPlaceName=name;
+      const el=document.getElementById('cb-place');
+      if(el)el.textContent=name||'未知地區';
     });
-  });
+  }
 }
 
-document.addEventListener('keydown', e => {
-  if (e.target.tagName === 'INPUT') return;
-  const k = { ArrowUp:'N',ArrowDown:'S',ArrowLeft:'W',ArrowRight:'E',
-    w:'N',s:'S',a:'W',d:'E',q:'NW',e:'NE',z:'SW',c:'SE' }[e.key];
-  if (k) pan(k);
-  if (e.key === '+' || e.key === '=') map.zoomIn();
-  if (e.key === '-') map.zoomOut();
-  if (e.key === 'f' && state.lat) map.setView([state.lat, state.lon]);
-});
+async function doFly(lat,lon){
+  const fb=document.getElementById('cb-feedback'),btn=document.getElementById('cb-fly-btn');
+  if(!btn)return;
+  if(state.deviceIdx===null){fb.innerHTML='<div class="cb-feedback err">⚠ 請先在左側選擇裝置</div>';return}
+  const dev=state.devices.find(d=>d.idx===state.deviceIdx);
+  if(!dev||!dev.connected){fb.innerHTML=`<div class="cb-feedback err">⚠ ${dev?.name||'裝置'} GPS 尚未連線，請等待連線完成</div>`;return}
+  btn.textContent='⏳ 飛行中...';btn.style.opacity='.5';btn.style.pointerEvents='none';
+  try{
+    const res=await fetch(`${META}/device/${state.deviceIdx}/set`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({lat,lon})});
+    const data=await res.json();
+    if(data.ok){
+      state.lat=lat;state.lon=lon;
+      if(state.deviceIdx!==null){const m=getOrCreateMarkers(state.deviceIdx);m.phone.setLatLng([lat,lon]);m.pulse.setLatLng([lat,lon])}
+      document.getElementById('d-lat').textContent=lat.toFixed(6);document.getElementById('d-lon').textContent=lon.toFixed(6);
+      document.getElementById('in-lat').value=lat.toFixed(6);document.getElementById('in-lon').value=lon.toFixed(6);
+      scheduleTzUpdate(lat,lon);
+      fb.innerHTML=`<div class="cb-feedback ok">✅ 已飛到 ${lat.toFixed(5)}, ${lon.toFixed(5)}</div>`;
+      btn.textContent='✅ 已完成';
+    }else{
+      fb.innerHTML=`<div class="cb-feedback err">❌ ${data.error||'設定失敗'}</div>`;
+      btn.textContent='📍 飛過去';btn.style.opacity='1';btn.style.pointerEvents='auto';
+    }
+  }catch{
+    fb.innerHTML='<div class="cb-feedback err">❌ 無法連線 Launcher — 請確認 gps_launcher.py 是否執行中</div>';
+    btn.textContent='📍 飛過去';btn.style.opacity='1';btn.style.pointerEvents='auto';
+  }
+}
+function dismissConfirm(){document.getElementById('confirm-wrap').innerHTML=''}
+
+// ═══ MODE ═══
+function setMode(m){state.mode=m;['normal','cruise','fav'].forEach(k=>{document.getElementById(`panel-${k}`).classList.toggle('hide',k!==m);document.getElementById(`tab-${k}`).classList.toggle('on',k===m)});document.getElementById('mode-badge').textContent={normal:'📍 一般模式',cruise:'🗺 巡航模式',fav:'⭐ 我的最愛'}[m];document.getElementById('map-hint').classList.toggle('hide',m!=='cruise');document.getElementById('fav-top-bar').classList.toggle('hide',m!=='fav');document.getElementById('cruise-bottom-bar').classList.toggle('hide',m!=='cruise');if(m==='fav'){clearFavSearch();renderFavorites()}}
+
+// ═══ DEVICES ═══
+async function refreshDevices(){try{const devs=await fetch(`${META}/devices`).then(r=>r.json());state.devices=devs;renderDeviceList(devs);document.getElementById('launcher-sub').textContent=`${devs.length} 台裝置 · 已連線`;if(state.deviceIdx===null){const first=devs.find(d=>d.connected)||devs[0];if(first)selectDevice(first.idx,false)}}catch{document.getElementById('launcher-sub').textContent='Launcher 未啟動';document.getElementById('dev-list').innerHTML='<div class="no-dev">⚠ 請啟動 gps_launcher.py</div>'}}
+function renderDeviceList(devs){const el=document.getElementById('dev-list');if(!devs.length){el.innerHTML='<div class="no-dev">無裝置</div>';return}el.innerHTML=devs.map(d=>{const dot=d.connected?'ok':(d.tunnel_ok?'wait':'err');const sub=d.connected?(d.simulating?`模擬中 · ${d.last_lat?.toFixed(4)??'—'},${d.last_lon?.toFixed(4)??'—'}`:`已連線 · iOS ${d.ios}`):(d.tunnel_ok?'GPS 連線中...':'建立 Tunnel...');const sel=state.deviceIdx===d.idx?'sel':'';return`<div class="dev-card ${sel}" onclick="selectDevice(${d.idx})"><div class="dc-dot ${dot}"></div><div class="dc-info"><div class="dc-name">${d.name}</div><div class="dc-sub">${sub}</div></div>${sel?'<div class="dc-badge">使用中</div>':''}</div>`}).join('')}
+function selectDevice(idx,toast=true){state.deviceIdx=idx;const dev=state.devices.find(d=>d.idx===idx);if(dev){document.getElementById('hud-dev').textContent=dev.name;if(toast)showToast(`切換至 ${dev.name}`,'ok');renderDeviceList(state.devices);getOrCreateMarkers(idx);if(dev.last_lat!=null&&dev.last_lon!=null)gotoCoord(parseFloat(dev.last_lat),parseFloat(dev.last_lon),true)}}
+async function pollDevices(){try{const devs=await fetch(`${META}/devices`).then(r=>r.json());state.devices=devs;renderDeviceList(devs);const cur=devs.find(d=>d.idx===state.deviceIdx);if(!cur){const next=devs.find(d=>d.connected)||devs[0];if(next)selectDevice(next.idx,true);else{state.deviceIdx=null;document.getElementById('hud-dev').textContent='未選擇裝置'}return}document.getElementById('sv-conn').textContent=cur.connected?'已連線':'未連線';document.getElementById('sv-conn').className=`stat-v ${cur.connected?'ok':'err'}`;document.getElementById('sv-sim').textContent=cur.simulating?'是':'否';document.getElementById('sv-sim').className=`stat-v ${cur.simulating?'ok':'warn'}`;document.getElementById('sv-cnt').textContent=cur.set_count??'—';document.getElementById('sv-up').textContent=cur.uptime_sec!=null?fmtTime(cur.uptime_sec):'—';if(cur.last_lat!=null&&cur.last_lon!=null){const la=parseFloat(cur.last_lat),lo=parseFloat(cur.last_lon);if(la!==state.lat||lo!==state.lon)gotoCoord(la,lo,true)}if(cur.error&&cur.error!==window._lastErr){window._lastErr=cur.error;showToast(cur.error,'err')}else if(cur.connected)window._lastErr=null}catch{}}
+
+// ═══ COORDS ═══
+function gotoCoord(lat,lon,silent=false){state.lat=lat;state.lon=lon;if(state.deviceIdx!==null){const m=getOrCreateMarkers(state.deviceIdx);m.phone.setLatLng([lat,lon]);m.pulse.setLatLng([lat,lon])}document.getElementById('d-lat').textContent=lat.toFixed(6);document.getElementById('d-lon').textContent=lon.toFixed(6);document.getElementById('in-lat').value=lat.toFixed(6);document.getElementById('in-lon').value=lon.toFixed(6);scheduleTzUpdate(lat,lon);if(!silent){if(state.deviceIdx===null){showToast('請先選擇裝置','err');return}fetch(`${META}/device/${state.deviceIdx}/set`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({lat,lon})}).then(r=>r.json()).then(r=>{if(r.ok)showToast(`📍 ${lat.toFixed(5)}, ${lon.toFixed(5)}`,'ok');else showToast(r.error,'err')}).catch(()=>showToast('無法連線 Launcher','err'))}}
+function gotoInput(){const lat=parseFloat(document.getElementById('in-lat').value),lon=parseFloat(document.getElementById('in-lon').value);if(isNaN(lat)||isNaN(lon)){showToast('座標格式錯誤','err');return}gotoCoord(lat,lon);map.setView([lat,lon])}
+function pan(dir){const m=parseFloat(document.getElementById('pan-dist').value)||10,dlat=m/111320,dlon=m/(111320*Math.cos(state.lat*Math.PI/180));const dirs={N:[dlat,0],S:[-dlat,0],E:[0,dlon],W:[0,-dlon],NE:[dlat*.707,dlon*.707],NW:[dlat*.707,-dlon*.707],SE:[-dlat*.707,dlon*.707],SW:[-dlat*.707,-dlon*.707]};const[la,lo]=dirs[dir]||[0,0];gotoCoord(state.lat+la,state.lon+lo)}
+function clearLocation(){if(state.deviceIdx===null){showToast('請先選擇裝置','err');return}fetch(`${META}/device/${state.deviceIdx}/clear`,{method:'POST'}).then(r=>r.json()).then(r=>{if(r.ok)showToast('GPS 模擬已停止','ok');else showToast(r.error,'err')}).catch(()=>showToast('無法連線 Launcher','err'))}
+
+// ═══ SEARCH ═══
+async function doSearch(){const q=document.getElementById('search-input').value.trim();if(!q)return;const cm=q.match(/^(-?\d+\.?\d*)\s*[,\s]\s*(-?\d+\.?\d*)$/);if(cm){const la=parseFloat(cm[1]),lo=parseFloat(cm[2]);if(!isNaN(la)&&!isNaN(lo)&&Math.abs(la)<=90&&Math.abs(lo)<=180){map.setView([la,lo],16);showConfirmLightbox(la,lo);return}}const el=document.getElementById('search-results');el.innerHTML='<div class="sr-loading">搜尋中...</div>';try{const res=await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=json&limit=7&addressdetails=1&accept-language=zh-TW,zh,en`,{headers:{'User-Agent':'PikminFly/2.1'}});renderSearchResults(await res.json())}catch{el.innerHTML='<div class="sr-empty">搜尋失敗</div>'}}
+function renderSearchResults(data){const el=document.getElementById('search-results');if(!data.length){el.innerHTML='<div class="sr-empty">找不到符合的地點</div>';return}_searchCache=data;el.innerHTML=data.map((r,i)=>{const parts=r.display_name.split(',').map(s=>s.trim()),name=parts.slice(0,2).join(', '),country=r.address?.country||parts[parts.length-1]||'';return`<div class="sr-item" data-idx="${i}"><div class="sr-name">${name}</div><div class="sr-addr"><span style="color:var(--text);font-size:10px;font-weight:500">${country}</span> <span class="sr-time" id="sr-t-${i}">⏳</span></div></div>`}).join('');el.onclick=e=>{const item=e.target.closest('.sr-item');if(!item)return;const r=_searchCache[parseInt(item.dataset.idx)];if(r)jumpToPlace(r)};data.forEach((r,i)=>{lookupTz(parseFloat(r.lat),parseFloat(r.lon)).then(info=>{const t=document.getElementById(`sr-t-${i}`);if(!t||!info)return;t.innerHTML=`${info.localTime}${info.crossDay?' <span class="sr-cd">跨日</span>':''}`})})}
+function jumpToPlace(r){const la=parseFloat(r.lat),lo=parseFloat(r.lon);map.setView([la,lo],16);if(_searchMarker)map.removeLayer(_searchMarker);_searchMarker=L.marker([la,lo],{icon:L.divIcon({className:'',html:`<div style="width:20px;height:20px;background:#f0c040;border:3px solid white;border-radius:50%;box-shadow:0 2px 8px rgba(0,0,0,.5);animation:pulse 1.5s 3"></div>`,iconSize:[20,20],iconAnchor:[10,10]}),zIndexOffset:2000}).addTo(map);
+  // Build #國家城市 name from address
+  const a=r.address||{};const country=a.country||'';const city=a.city||a.town||a.village||a.county||a.state||'';const district=a.suburb||a.neighbourhood||a.quarter||'';let pn='#';if(country)pn+=country;if(city)pn+=city;if(district&&district!==city)pn+=district;if(pn==='#')pn=`#${r.display_name.split(',')[0].trim()}`;
+  showConfirmLightbox(la,lo,pn);showToast(r.display_name.split(',')[0].trim(),'ok');document.getElementById('search-results').innerHTML='';document.getElementById('search-input').value=r.display_name.split(',')[0].trim()}
+function clearSearchResults(){document.getElementById('search-results').innerHTML='';if(_searchMarker){map.removeLayer(_searchMarker);_searchMarker=null}}
+
+// ═══ FAVORITES ═══
+function loadFavorites(){try{_favs=JSON.parse(localStorage.getItem(FAV_KEY)||'[]').map(f=>({...f,cat:f.cat||'base'}))}catch{_favs=[]}}
+function saveFavorites(){localStorage.setItem(FAV_KEY,JSON.stringify(_favs));document.getElementById('fav-count').textContent=_favs.length;renderQuickBar()}
+function openAddFavModal(lat,lon,dn,dc){if(lat==null){showToast('尚無座標','err');return}_fmLat=lat;_fmLon=lon;_fmCat=dc||'base';document.getElementById('fav-modal').style.display='flex';document.getElementById('fm-name').value=dn||'';document.getElementById('fm-coords').textContent=`${lat.toFixed(6)}, ${lon.toFixed(6)}`;document.getElementById('fm-cats').innerHTML=CAT_KEYS.map(k=>{const c=CATEGORIES[k];return`<div class="modal-cat ${k===_fmCat?'sel':''}" data-cat="${k}" onclick="selectFmCat('${k}')"><div class="mc-icon">${c.icon}</div><div class="mc-label">${c.label}</div></div>`}).join('');document.getElementById('fm-name').focus()}
+function closeFavModal(){document.getElementById('fav-modal').style.display='none'}
+function selectFmCat(cat){_fmCat=cat;document.querySelectorAll('#fm-cats .modal-cat').forEach(el=>el.classList.toggle('sel',el.dataset.cat===cat))}
+function confirmAddFav(){const name=document.getElementById('fm-name').value.trim()||`地標 ${_favs.length+1}`;if(_favs.some(f=>Math.abs(f.lat-_fmLat)<0.00001&&Math.abs(f.lon-_fmLon)<0.00001)){showToast('此座標已在最愛中','err');closeFavModal();return}_favs.push({id:Date.now(),name,lat:_fmLat,lon:_fmLon,cat:_fmCat,country:''});saveFavorites();closeFavModal();showToast(`${CATEGORIES[_fmCat].icon} "${name}" 已加入最愛`,'ok');if(state.mode==='fav')renderFavorites()}
+function deleteFavorite(id){_favs=_favs.filter(f=>f.id!==id);saveFavorites();renderFavorites()}
+function renameFavorite(id){const f=_favs.find(f=>f.id===id);if(!f)return;const name=prompt('輸入新名稱',f.name);if(!name?.trim())return;f.name=name.trim();saveFavorites();renderFavorites()}
+function changeFavCat(id){
+  const f=_favs.find(f=>f.id===id);if(!f)return;
+  let selectedCat=f.cat;
+  const catOpts=CAT_KEYS.map(k=>{const c=CATEGORIES[k];return`<div class="modal-cat${k===f.cat?' sel':''}" data-cat="${k}"><div class="mc-icon">${c.icon}</div><div class="mc-label">${c.label}</div></div>`}).join('');
+  const overlay=document.createElement('div');overlay.className='modal-overlay';
+  overlay.innerHTML=`<div class="modal"><h3>切換分類</h3><div style="font-size:12px;color:var(--muted);margin-bottom:12px">「${f.name}」</div><div class="modal-cats" id="cc-cats">${catOpts}</div><div class="modal-actions"><button class="btn btn-ghost" id="cc-cancel">取消</button><button class="btn btn-accent" id="cc-confirm">確認</button></div></div>`;
+  overlay.querySelector('#cc-cats').addEventListener('click',e=>{const t=e.target.closest('[data-cat]');if(!t)return;selectedCat=t.dataset.cat;overlay.querySelectorAll('.modal-cat').forEach(el=>el.classList.toggle('sel',el.dataset.cat===selectedCat))});
+  overlay.querySelector('#cc-cancel').onclick=()=>overlay.remove();
+  overlay.querySelector('#cc-confirm').onclick=()=>{f.cat=selectedCat;saveFavorites();renderFavorites();showToast(`已改為 ${CATEGORIES[selectedCat].icon} ${CATEGORIES[selectedCat].label}`,'ok');overlay.remove()};
+  overlay.onclick=e=>{if(e.target===overlay)overlay.remove()};
+  document.body.appendChild(overlay);
+}
+function clearAllFavs(){if(!_favs.length)return;if(!confirm(`確定清除全部 ${_favs.length} 個最愛？`))return;_favs=[];saveFavorites();renderFavorites()}
+function searchFavs(q){state.favSearch=q.trim();const clr=document.getElementById('fav-search-clear');if(clr)clr.style.display=q.trim()?'block':'none';renderFavorites()}
+function clearFavSearch(){state.favSearch='';const inp=document.getElementById('fav-search');if(inp)inp.value='';const clr=document.getElementById('fav-search-clear');if(clr)clr.style.display='none';renderFavorites()}
+function hlMatch(text,q){if(!q)return text;const clean=q.replace(/^#+/,'').replace(/[.*+?^${}()|[\]\\]/g,'\\$&');if(!clean)return text;return text.replace(new RegExp(`(#*${clean})`, 'gi'),'<mark>$1</mark>')}
+function filterFavs(cat){state.favFilter=cat;document.querySelectorAll('.cat-chip').forEach(el=>el.classList.toggle('on',el.dataset.cat===cat));renderFavorites()}
+function renderFavorites(){
+  const el=document.getElementById('fav-list');
+  let filtered=state.favFilter==='all'?[..._favs]:_favs.filter(f=>f.cat===state.favFilter);
+  if(state.favSearch){const q=state.favSearch.replace(/^#+/,'').toLowerCase();filtered=filtered.filter(f=>f.name.replace(/^#+/,'').toLowerCase().includes(q))}
+  document.getElementById('fav-count').textContent=_favs.length;
+  if(!filtered.length){
+    const ci=CATEGORIES[state.favFilter];
+    const msg=state.favSearch?`找不到含「${state.favSearch}」的地標`:(state.favFilter==='all'?'尚無儲存地點<br>點擊 ⭐ 加入最愛':`沒有「${ci?.label}」類型的地點`);
+    el.innerHTML=`<div class="fav-empty">${msg}</div>`;return
+  }
+  el.innerHTML=filtered.map(f=>{const c=CATEGORIES[f.cat]||CATEGORIES.base;const nameHl=hlMatch(f.name,state.favSearch);return`<div class="fav-item" data-id="${f.id}"><div class="fav-cat-icon ${f.cat}">${c.icon}</div><div class="fav-body"><div class="fav-name">${nameHl}</div><div class="fav-coords">${f.lat.toFixed(5)}, ${f.lon.toFixed(5)}</div><div class="fav-meta"><span class="fav-tag ${f.cat}">${c.label}</span><span class="fav-time" id="ft-${f.id}">⏳</span></div></div><div class="fav-btns"><button class="fav-btn" data-act="gps" title="飛過去">📍</button><button class="fav-btn" data-act="cat" title="切換分類">${c.icon}</button><button class="fav-btn" data-act="edit" title="重命名">✏</button><button class="fav-btn fav-del" data-act="del" title="刪除">🗑</button></div></div>`}).join('');
+  el.onclick=e=>{const btn=e.target.closest('[data-act]'),item=e.target.closest('.fav-item');if(!item)return;const id=parseInt(item.dataset.id),f=_favs.find(f=>f.id===id);if(!f)return;if(!btn){map.setView([f.lat,f.lon],16);return}const act=btn.dataset.act;if(act==='gps'){gotoCoord(f.lat,f.lon);map.setView([f.lat,f.lon],16);showToast(`📍 ${f.name}`,'ok')}if(act==='cat')changeFavCat(id);if(act==='edit')renameFavorite(id);if(act==='del')deleteFavorite(id)};
+  filtered.forEach(f=>{lookupTz(f.lat,f.lon).then(info=>{const t=document.getElementById(`ft-${f.id}`);if(!t||!info)return;t.innerHTML=`${info.localTime}${info.crossDay?' <span class="sr-cd">跨日</span>':''}`})})
+}
+function renderQuickBar(){const baseFavs=_favs.filter(f=>f.cat==='base');const sec=document.getElementById('quick-section'),bar=document.getElementById('quick-bar');if(!baseFavs.length){sec.classList.add('hide');return}sec.classList.remove('hide');bar.innerHTML=baseFavs.map(f=>`<div class="quick-btn" onclick="gotoCoord(${f.lat},${f.lon});map.setView([${f.lat},${f.lon}],16);showToast('📍 ${f.name}','ok')">🏠 ${f.name}</div>`).join('')}
+
+// ═══ WAYPOINTS & CRUISE ═══
+function addWaypoint(lat,lon){const idx=wpData.length;wpData.push({lat,lon});const marker=L.marker([lat,lon],{icon:createWpIcon(idx+1),draggable:true,zIndexOffset:500}).addTo(map);marker.on('dragend',e=>{const p=e.target.getLatLng();wpData[idx]={lat:p.lat,lon:p.lng};updateWpList();updateRouteInfo()});marker.on('dblclick',()=>removeWaypoint(idx));wpMarkers.push(marker);updateWpList();updateRoute();updateRouteInfo()}
+function removeWaypoint(i){map.removeLayer(wpMarkers[i]);wpMarkers.splice(i,1);wpData.splice(i,1);wpMarkers.forEach((m,j)=>m.setIcon(createWpIcon(j+1)));updateWpList();updateRoute();updateRouteInfo()}
+function undoWaypoint(){if(wpData.length)removeWaypoint(wpData.length-1)}
+function clearWaypoints(){wpMarkers.forEach(m=>map.removeLayer(m));wpMarkers=[];wpData=[];if(routeLine){map.removeLayer(routeLine);routeLine=null}updateWpList();updateRouteInfo()}
+function updateWpList(){const el=document.getElementById('wp-list');document.getElementById('wp-count').textContent=wpData.length;document.getElementById('ri-pts').textContent=wpData.length;if(!wpData.length){el.innerHTML='<div class="wp-empty">尚無航點</div>';return}el.innerHTML=wpData.map((wp,i)=>`<div class="wp-item"><div class="wp-num">${i+1}</div><div class="wp-coords">${wp.lat.toFixed(5)}, ${wp.lon.toFixed(5)}</div><button class="wp-del" onclick="removeWaypoint(${i})">×</button></div>`).join('')}
+function createWpIcon(n){return L.divIcon({className:'',html:`<div style="width:28px;height:28px;background:#f0c040;border:2px solid white;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#1a1a1a;box-shadow:0 2px 8px rgba(0,0,0,.4)">${n}</div>`,iconSize:[28,28],iconAnchor:[14,14]})}
+function updateRoute(){if(routeLine){map.removeLayer(routeLine);routeLine=null}if(wpData.length>1)routeLine=L.polyline(wpData.map(w=>[w.lat,w.lon]),{color:'#f0c040',weight:2.5,opacity:.7,dashArray:'6,4'}).addTo(map)}
+function updateSpeed(v){const val=parseFloat(v);if(!isNaN(val)&&val>0){state.speed=val;updateRouteInfo()}}
+function toggleLoop(){state.loop=!state.loop;const el=document.getElementById('ri-loop');el.textContent=state.loop?'開啟':'關閉';el.style.color=state.loop?'var(--success)':'var(--muted)'}
+function updateRouteInfo(){if(wpData.length<2){document.getElementById('ri-dist').textContent='—';document.getElementById('ri-eta').textContent='—';return}let dist=0;for(let i=1;i<wpData.length;i++)dist+=haversine(wpData[i-1].lat,wpData[i-1].lon,wpData[i].lat,wpData[i].lon);const secs=dist/(state.speed*1000/3600);document.getElementById('ri-dist').textContent=dist>1000?`${(dist/1000).toFixed(2)} km`:`${Math.round(dist)} m`;document.getElementById('ri-eta').textContent=fmtTime(secs)}
+
+async function playCruise(){if(wpData.length<2){showToast('至少 2 個航點','err');return}if(state.deviceIdx===null){showToast('請先選擇裝置','err');return}state.playing=true;document.getElementById('btn-play').disabled=true;document.getElementById('btn-stop').disabled=false;document.getElementById('progress-sec').classList.remove('hide');document.getElementById('cruise-hint').textContent='巡航中...';function buildPath(pts,kmh){const mps=kmh*1000/3600,path=[];for(let i=0;i<pts.length-1;i++){const A=pts[i],B=pts[i+1],dist=haversine(A.lat,A.lon,B.lat,B.lon),steps=Math.max(1,Math.round(dist/mps));for(let s=0;s<steps;s++){const t=s/steps;path.push({lat:A.lat+(B.lat-A.lat)*t,lon:A.lon+(B.lon-A.lon)*t,progress:(i+t)/(pts.length-1),label:`${i+1}→${i+2}`})}}path.push({lat:pts[pts.length-1].lat,lon:pts[pts.length-1].lon,progress:1,label:`${pts.length}`});return path}let path=buildPath([...wpData],state.speed),si=0;const step=()=>{if(!state.playing)return;if(si>=path.length){if(state.loop){path=buildPath([...wpData],state.speed);si=0}else{finishCruise();return}}const pt=path[si];gotoCoord(pt.lat,pt.lon);document.getElementById('progress-fill').style.width=`${(pt.progress*100).toFixed(0)}%`;document.getElementById('progress-text').textContent=`步 ${si+1} / ${path.length}`;document.getElementById('play-label').textContent=pt.label;si++;state.cruiseTimer=setTimeout(step,1000)};step()}
+function stopCruise(){if(state.cruiseTimer){clearTimeout(state.cruiseTimer);state.cruiseTimer=null}finishCruise()}
+function finishCruise(){state.playing=false;document.getElementById('btn-play').disabled=false;document.getElementById('btn-stop').disabled=true;document.getElementById('progress-sec').classList.add('hide');document.getElementById('cruise-hint').textContent='點擊地圖依序加入航點，完成後按播放';if(!state.loop)showToast('巡航完成','ok')}
+function exportGPX(){if(wpData.length<2){showToast('至少 2 個航點','err');return}const pts=wpData.map((p,i)=>`  <trkpt lat="${p.lat}" lon="${p.lon}"><name>${i+1}</name></trkpt>`).join('\n');const xml=`<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1">\n <trk><name>cruise</name><trkseg>\n${pts}\n </trkseg></trk>\n</gpx>`;const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([xml],{type:'application/gpx+xml'}));a.download='cruise_route.gpx';a.click();showToast('GPX 已匯出','ok')}
+
+// ═══ TIMEZONE ═══
+const _tzCache={};let _tzTimer=null;
+async function lookupTz(lat,lon){const key=`${lat.toFixed(1)},${lon.toFixed(1)}`;if(_tzCache[key])return _tzCache[key];try{const res=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m&timezone=auto`,{signal:AbortSignal.timeout(7000)});if(!res.ok)throw 0;const data=await res.json();if(!data.timezone||data.timezone==='GMT')throw 0;return _buildTz(key,data.timezone)}catch{const offH=Math.round(lon/15),now=new Date(),utcMs=now.getTime()+now.getTimezoneOffset()*60000;const localD=new Date(utcMs+offH*3600000),twD=new Date(utcMs+8*3600000);const localTime=`${String(localD.getUTCHours()).padStart(2,'0')}:${String(localD.getUTCMinutes()).padStart(2,'0')}`;const r={tz:`UTC${offH>=0?'+':''}${offH}(估)`,localTime,crossDay:localD.toDateString()!==twD.toDateString()};_tzCache[key]=r;return r}}
+function _buildTz(key,tz){const now=new Date();const localTime=now.toLocaleTimeString('zh-TW',{timeZone:tz,hour:'2-digit',minute:'2-digit',hour12:false});const localDay=now.toLocaleDateString('en-CA',{timeZone:tz}),twDay=now.toLocaleDateString('en-CA',{timeZone:'Asia/Taipei'});const r={tz,localTime,crossDay:localDay!==twDay};_tzCache[key]=r;return r}
+function scheduleTzUpdate(lat,lon){if(_tzTimer)clearTimeout(_tzTimer);document.getElementById('d-time').textContent='查詢中...';document.getElementById('d-crossday').textContent='—';_tzTimer=setTimeout(async()=>{const info=await lookupTz(lat,lon);if(!info){document.getElementById('d-time').textContent='—';return}document.getElementById('d-time').textContent=info.localTime;const cd=document.getElementById('d-crossday');cd.textContent=info.crossDay?'是 ⚠':'否';cd.style.color=info.crossDay?'var(--warn)':'var(--success)'},600)}
+
+// ═══ UTILS ═══
+function fmtTime(s){if(s<60)return`${Math.round(s)}s`;if(s<3600)return`${Math.floor(s/60)}m ${Math.round(s%60)}s`;return`${Math.floor(s/3600)}h ${Math.floor((s%3600)/60)}m`}
+function haversine(la1,lo1,la2,lo2){const R=6371000,p1=la1*Math.PI/180,p2=la2*Math.PI/180;const a=Math.sin((la2-la1)*Math.PI/360)**2+Math.cos(p1)*Math.cos(p2)*Math.sin((lo2-lo1)*Math.PI/360)**2;return 2*R*Math.asin(Math.sqrt(a))}
+function showToast(msg,type){const el=document.getElementById('toast');el.textContent=msg;el.className=`show ${type||''}`;if(toastTimer)clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.className='',2800)}
+function copyCoords(){if(state.lat==null){showToast('尚無座標','err');return}const t=`${state.lat.toFixed(6)},${state.lon.toFixed(6)}`;navigator.clipboard.writeText(t).then(()=>showToast(`已複製 ${t}`,'ok')).catch(()=>showToast('複製失敗','err'))}
+function toggleTunnel(){const c=document.getElementById('tunnel-content'),t=document.querySelector('.tunnel-toggle'),open=c.style.display==='block';c.style.display=open?'none':'block';t.classList.toggle('open',!open)}
+function copyCmd(el){navigator.clipboard.writeText(el.textContent.trim()).then(()=>showToast('已複製','ok'))}
+document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA'||e.target.tagName==='SELECT')return;const k={ArrowUp:'N',ArrowDown:'S',ArrowLeft:'W',ArrowRight:'E',w:'N',s:'S',a:'W',d:'E',q:'NW',e:'NE',z:'SW',c:'SE'}[e.key];if(k){e.preventDefault();pan(k)}if(e.key==='+'||e.key==='=')map.zoomIn();if(e.key==='-')map.zoomOut();if(e.key==='f'&&state.lat)map.setView([state.lat,state.lon]);if(e.key==='Escape')dismissConfirm()});
 </script>
 </body>
 </html>
